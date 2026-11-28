@@ -12637,6 +12637,8 @@ is_tcp_port_open() {
           exec 42<&-
           exec 42>&-
      else
+          # heads up: this misleading (TCP reset) can be misleading when one
+          # only checks the return is not zero. OTOH we have a counter...
           debugme echo "FAILED"
           status=2
      fi
@@ -12697,7 +12699,7 @@ fd_socket() {
           # no proxy
 
           # First we check whether a socket timeout was specified. A socket timeout basically is a
-          # safety mesaure to avoid testssl.sh to hang at the cost of one additional socket connecion
+          # safety measure to avoid testssl.sh to hang at the cost of one additional socket connection
           # per socket connect
 
           if [[ -n "$SOCKET_TIMEOUT" ]]; then
