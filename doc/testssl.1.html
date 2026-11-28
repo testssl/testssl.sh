@@ -225,16 +225,15 @@
         will be made in the future as a best guess by testssl.sh. The
         same can be achieved by setting the environment variable
         <code>WARNINGS</code>.</p>
-        <p><code>--socket-timeout &lt;seconds&gt;</code> This is useful
-        for socket TCP connections to a node. If the node does not
-        complete a TCP handshake (e.g. because it is down or behind a
-        firewall or there’s an IDS or a tarpit) testssl.sh may usually
-        hang for around 2 minutes or even much more. This parameter
-        instructs testssl.sh to wait at most <code>seconds</code> for
-        the handshake to complete before giving up. This option only
-        works if your OS has a timeout binary installed. SOCKET_TIMEOUT
-        is the corresponding environment variable. This doesn’t work on
-        Macs out of the box.</p>
+        <p><code>--socket-timeout &lt;seconds&gt;</code> If the node
+        does not complete a TCP handshake (e.g. because it is down or
+        behind a firewall or there’s an IDS or a tarpit) testssl.sh may
+        usually hang for around 2 minutes or even much more. This
+        parameter instructs testssl.sh to wait at most
+        <code>seconds</code> for the handshake to complete before giving
+        up. Attention: This option comes at a price: per connect you add
+        one addiitional connect. SOCKET_TIMEOUT is the corresponding
+        environment variable.</p>
         <p><code>--openssl-timeout &lt;seconds&gt;</code> This is
         especially useful for all connects using openssl and practically
         useful for mass testing. It avoids the openssl connect to hang

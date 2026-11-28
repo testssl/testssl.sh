@@ -151,8 +151,8 @@ declare -a SKIP_TESTS=()                          # This array hold the checks t
 #
 # Following variables make use of $ENV and can also be used like "<VAR>=<value> ./testssl.sh <URI>"
 declare -x OPENSSL
-OPENSSL_TIMEOUT=${OPENSSL_TIMEOUT:-""}  # Default connect timeout with openssl before we call the server side unreachable
-SOCKET_TIMEOUT=${SOCKET_TIMEOUT:-""}    # Default connect timeout with sockets before we call the server side unreachable
+OPENSSL_TIMEOUT=${OPENSSL_TIMEOUT:-""}  # Default connect timeout (in s) with openssl before we call the server side unreachable
+SOCKET_TIMEOUT=${SOCKET_TIMEOUT:-""}    # Same as above for TCP sockets. It comes at a price, see doc.
 PHONE_OUT=${PHONE_OUT:-false}           # Whether testssl can retrieve CRLs and OCSP
 FAST_SOCKET=${FAST_SOCKET:-false}       # EXPERIMENTAL feature to accelerate sockets -- DO NOT USE it for production
 COLOR=${COLOR:-2}                       # 3: Extra color (ciphers, curves), 2: Full color, 1: B/W only 0: No ESC at all
@@ -12696,23 +12696,20 @@ fd_socket() {
      else
           # no proxy
 
-          # For the following exec command it should be noted: 2>/dev/null would remove
-          # a potential error message, but would disable # debugging.
-
-          # First we check whether a socket timeout was specified. We exec the connect in a subshell, and
-          # check whether it comes back. If not we take the emergency exit: fatal() in connectivity_problem.
-          # Otherwise (no socket timeout) OR when we survived that we do that without subshell.
-          # proceed with the "usual case", see below.
+          # First we check whether a socket timeout was specified. A socket timeout basically is a
+          # safety mesaure to avoid testssl.sh to hang at the cost of one additional socket connecion
+          # per socket connect
 
           if [[ -n "$SOCKET_TIMEOUT" ]]; then
-               if ! $TIMEOUT_CMD $SOCKET_TIMEOUT bash -c "exec 5<>/dev/tcp/$nodeip/$PORT"; then
+               if ! is_tcp_port_open "$nodeip" "$PORT" $(( SOCKET_TIMEOUT * 10 )); then
                     ((NR_SOCKET_FAIL++))
                     connectivity_problem $NR_SOCKET_FAIL $MAX_SOCKET_FAIL "TCP connect problem" "repeated TCP connect problems (connect timeout), giving up"
                     outln
                     pr_warning "Unable to open a socket to $NODEIP:$PORT. "
                     return 6
                fi
-          elif ! exec 5<>/dev/tcp/"$nodeip"/"$PORT"; then
+          fi
+          if ! exec 5<>/dev/tcp/"$nodeip"/"$PORT"; then
                # this can run into a long network timeout. We can't put this in the background because we
                # would need the fd of the socket which is in the subshell
                ((NR_SOCKET_FAIL++))
@@ -21873,7 +21870,7 @@ find_openssl_binary() {
 
      $OPENSSL verify -trusted_first </dev/null 2>&1 | grep -q '^usage' || TRUSTED1ST="-trusted_first"
 
-     if [[ -n "$SOCKET_TIMEOUT" ]] || [[ -n "$OPENSSL_TIMEOUT" ]]; then
+     if [[ -n "$OPENSSL_TIMEOUT" ]]; then
           # We don't set a general timeout as we might not have "timeout" installed and we only
           # do what is instructed. Thus we check first what the command line params were,
           # then we proceed
@@ -21886,7 +21883,7 @@ find_openssl_binary() {
                fi
           else
                TIMEOUT_CMD=""
-               fatal "You specified a socket or openssl timeout but the binary \"timeout\" couldn't be found " $ERR_RESOURCE
+               fatal "You specified an openssl timeout but the binary \"timeout\" couldn't be found " $ERR_RESOURCE
           fi
      fi
 
