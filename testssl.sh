@@ -24404,10 +24404,10 @@ determine_service() {
      local protocol
      local basicauth_header=""
      local reqheader=""
-     local -i init_socket_timeount=40
+     local -i init_socket_timeout=40
 
      # Check first if we TCP connect via socket to $NODEIP:$PORT . Reason: we can't otherwise assure $OPENSSL supports what the server side offers.
-     is_tcp_port_open $NODEIP $PORT $init_socket_timeount
+     is_tcp_port_open $NODEIP $PORT $init_socket_timeout
 
      if [[ $? -ne 0 ]]; then
           if [[ -n "$PROXY" ]]; then
