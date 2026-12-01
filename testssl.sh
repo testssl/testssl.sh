@@ -250,6 +250,7 @@ CIPHERS_BY_STRENGTH_FILE=""
 TLS_DATA_FILE=""                        # mandatory file for socket-based handshakes
 OPENSSL=""                              # ~/bin/openssl.$(uname).$(uname -m) if you run this from GitHub. Linux otherwise probably /usr/bin/openssl
 OPENSSL2=${OPENSSL2:-/usr/bin/openssl}  # This will be openssl version >=1.1.1 (auto determined) as opposed to openssl-bad (OPENSSL)
+DELV=""                                 # for MacOS users, so that they can use a different binary than the brain dead one from  MacOS
 HAS2_TLS13=false                        # If we run with supplied binary AND $OPENSSL2 supports TLS 1.3 this will be set to true
 HAS2_CHACHA20=false
 HAS2_AES128_GCM=false
@@ -396,7 +397,9 @@ HAS_DRILL_HTTPS=false
 HAS_HOST_HTTPS=false
 HAS_NSLOOKUP_HTTPS=false
 
-HAS_XXD=false
+HAS_XXD=false                           # xxd binary available?
+HAS_DELV=false                          # delv binary available?
+HAS_DELV_NOCRYPTO=false                 # delv binary without crypto support (often: MacOS)
 
 OSSL_CIPHERS_S=""
 PORT=443                                # unless otherwise auto-determined, see below
@@ -2601,7 +2604,6 @@ s_client_options() {
           [[ "$1" =~ secp256r1 ]] && options="${options//secp256r1/prime256v1}"
      fi
      tm_out "$options"
-
 }
 
 ###### check code starts here ######
@@ -22259,6 +22261,9 @@ HAS_DIG: $HAS_DIG
 HAS_HOST: $HAS_HOST
 HAS_DRILL: $HAS_DRILL
 HAS_NSLOOKUP: $HAS_NSLOOKUP
+DELV=$DELV
+HAS_DELV: $HAS_DELV
+HAS_DELV_NOCRYPTO: $HAS_DELV_NOCRYPTO
 HAS_IDN: $HAS_IDN
 HAS_IDN2: $HAS_IDN2
 HAS_AVAHIRESOLVE: $HAS_AVAHIRESOLVE
@@ -22873,6 +22878,20 @@ check_resolver_bins() {
           fi
      fi
 
+     if [[ -n "$DELV" ]]; then
+          HAS_DELV=true
+     else
+          DELV=$(type -p delv 2>/dev/null)
+          [[ -n $DELV ]] && HAS_DELV=true
+     fi
+     if "$HAS_DELV"; then
+          if ! $DELV . DNSKEY &>/dev/null; then
+               # Apple (end of 2026) ships useless shit. delv has no crypto builtin and
+               # also plain DNS resolution just returns an error.
+               HAS_DELV_NOCRYPTO=true
+          fi
+     fi
+
      OPENSSL_CONF="$saved_openssl_conf"      # see https://github.com/testssl/testssl.sh/issues/134
      return 0
 }
@@ -23462,6 +23481,78 @@ decode_dohpath() {
 }
 
 
+# Validates whether the supplied domain is DNSSEC-secured by calling delv,
+# the BIND DNSSEC validating lookup utility. delv performs validation locally
+# instead of trusting the AD bit of the configured resolver, which is the
+# right primitive for an authenticity check.
+#
+# arg1: domain to check
+# args: record to check (optional, default: A)
+# stdout: a short status string, only set on validated/unsigned answers
+# return: 0 secured (fully validated)
+#         1 unsigned (no DNSSEC)
+#         2 bogus / validation failed
+#         3 transient resolution problem (timeout, network, etc.)
+#         4 delv not present
+#         5 NODNS / DNS_VIA_PROXY: skipped on purpose
+#
+get_dnssec_status() {
+     local domain="$1"
+     local record="${2:-A}"
+     local raw_delv=""
+     local line=""
+     local last_failure=""
+     local saved_openssl_conf="$OPENSSL_CONF"
+
+     ! "$HAS_DELV" && return 4
+     [[ -n "$NODNS" ]] && return 5
+     "$DNS_VIA_PROXY" && return 5
+
+     OPENSSL_CONF=""                         # see https://github.com/testssl/testssl.sh/issues/134
+     # delv exits 0 in every case we care about and signals the verdict via
+     # comment lines: status lines start with a single ";" while trace and
+     # error lines start with ";;". Resolver failures land on stderr.
+     raw_delv="$(delv $record "$domain" 2>&1)"
+     OPENSSL_CONF="$saved_openssl_conf"
+     debugme echo "delv: $raw_delv"
+
+     # Scan the comment lines top-down. Status lines beat trace lines, so the
+     # first ";" line wins. Otherwise we surface the last ";; resolution failed:"
+     # message, which is delv's terminal verdict for problem cases.
+     while IFS= read -r line; do
+          case "$line" in
+               "; fully validated"*)        echo "fully validated";     return 0 ;;
+               "; partially validated"*)    echo "partially validated"; return 0 ;;
+               "; unsigned answer"*)        echo "unsigned";            return 1 ;;
+               ";; resolution failed:"*)
+                    last_failure="resolution failed: ${line#;; resolution failed: }"
+                    ;;
+          esac
+     done <<< "$raw_delv"
+     debugme $line
+
+     if [[ -n "$last_failure" ]]; then
+          # "no valid signature found" / "ncache nxdomain"
+          # are genuine validation failures; everything else (network, timeout,
+          # SERVFAIL from resolver) is a transient resolver problem and should
+          # not be reported as a domain-level DNSSEC failure.
+          case "$last_failure" in
+               #FIXME: on one internal server (no DNSSEC) there is "broken trust chain" --> clarify
+               # *"trust chain"*|*"no valid signature"*|*"insecure"*|\
+               *"no valid signature"*|*"insecure"*|\
+               *"bogus"*|*"DNSKEY"*|*"NSEC"*)
+                    echo "$last_failure"
+                    return 2 ;;
+               *)   # *ncache nxdomain*
+                    echo "$last_failure"
+                    return 3 ;;
+          esac
+     fi
+     echo "empty/unexpected reply"
+     return 3
+}
+
+
 # arg1: domain to check for. Returned will be the MX record as a string
 get_mx_record() {
      local mx=""
@@ -23666,12 +23757,60 @@ determine_ip_addresses() {
      return 0
 }
 
+
+determine_dnssec() {
+     local dnssec_status=""
+     local record="$1"
+     local -i ret=0
+
+     out "$indent"; pr_bold " DNSSEC"; out " (experimental):  "
+
+     jsonID="DNSSEC"
+     if [[ -n "$NODNS" ]]; then
+          out " - instructed to minimize/skip DNS queries"
+          fileout "${jsonID}" "INFO" "check skipped as instructed to minimize/skip DNS queries"
+     elif "$DNS_VIA_PROXY"; then
+          out " - instructed to use the proxy for DNS only"
+          fileout "${jsonID}" "INFO" "check skipped as instructed (proxy)"
+     elif ! "$HAS_DELV"; then
+          pr_warning "check skipped"
+          out " - no 'delv' binary installed"
+          fileout "${jsonID}" "WARN" "check skipped, delv binary not installed"
+          ret=1
+     elif "$HAS_DELV_NOCRYPTO"; then
+          pr_warning "'delv' has no crypto support"
+          outln " - use --delv=<path_to_better_delv_binary>"
+          fileout "${jsonID}" "WARN" "'delv' has no crypto support"
+          ret=1
+     else
+          # returns a string and a ret code
+          dnssec_status="$(get_dnssec_status "$NODE" $record)"
+          local -i tmp=$?
+          out "$record record: "
+          case $tmp in
+               0)   pr_svrty_good "$dnssec_status"
+                    fileout "${jsonID}${json_postfix}" "OK" "$dnssec_status"
+                    ret=0 ;;
+               1)   pr_svrty_low "not signed"
+                    fileout "${jsonID}${json_postfix}" "LOW" "domain not DNSSEC-signed"
+                    ret=0 ;;
+               2)   pr_svrty_high "$dnssec_status"
+                    fileout "${jsonID}${json_postfix}" "HIGH" "DNSSEC $dnssec_status"
+                    ret=0 ;;
+               3)   pr_warning "$dnssec_status"
+                    fileout "${jsonID}${json_postfix}" "WARN" "$dnssec_status"
+                    ret=1 ;;
+          esac
+     fi
+     return $ret
+}
+
+
 determine_rdns() {
      local saved_openssl_conf="$OPENSSL_CONF"
      local nodeip="" rdns="" line=""
 
-     [[ "$NODNS" == none ]] && rDNS="(instructed to skip DNS queries)" && return 0        # No DNS lookups at all
-     [[ "$NODNS" == min ]] && rDNS="(instructed to minimize DNS queries)" && return 0     # PTR records were not asked for
+     [[ -n "$NODNS" ]] && rDNS=" - instructed to skip/minimize DNS queries" && return 0
      nodeip="$(tr -d '[]' <<< $NODEIP)"                     # for DNS we do not need the square brackets of IPv6 addresses
      OPENSSL_CONF=""                                        # see https://github.com/testssl/testssl.sh/issues/134
      if [[ "$NODE" == *.local ]]; then
@@ -24404,10 +24543,10 @@ determine_service() {
      local protocol
      local basicauth_header=""
      local reqheader=""
-     local -i init_socket_timeout=40
+     local -i init_socket_timeount=40
 
      # Check first if we TCP connect via socket to $NODEIP:$PORT . Reason: we can't otherwise assure $OPENSSL supports what the server side offers.
-     is_tcp_port_open $NODEIP $PORT $init_socket_timeout
+     is_tcp_port_open $NODEIP $PORT $init_socket_timeount
 
      if [[ $? -ne 0 ]]; then
           if [[ -n "$PROXY" ]]; then
@@ -24633,6 +24772,7 @@ display_rdns_etc() {
      elif [[ -n "$rDNS" ]]; then
           out "$(out_row_aligned_max_width "$rDNS" "                         $CORRECT_SPACES" $TERM_WIDTH)"
      fi
+     outln
 }
 
 datebanner() {
@@ -26375,6 +26515,10 @@ parse_cmd_line() {
                          esac
                     fi
                     ;;
+               --delv|--delv=*)
+                    DELV="$(parse_opt_equal_sign "$1" "$2")"
+                    [[ $? -eq 0 ]] && shift
+                    ;;
                --openssl|--openssl=*)
                     OPENSSL="$(parse_opt_equal_sign "$1" "$2")"
                     [[ $? -eq 0 ]] && shift
@@ -26651,6 +26795,7 @@ lets_roll() {
 
      ((SERVER_COUNTER++))
      datebanner " Start"
+     determine_dnssec A
      quic_precheck
      determine_service "$1"        # STARTTLS service? Other will be determined here too. Returns 0 if test connect was ok or has already exited if fatal error occurred
                                    # determine_service() can return 1, it indicates that this IP cannot be reached but there are more IPs to check
