@@ -15,6 +15,12 @@ my $check2run="-q -4 -p --fast --ssl-native --color 0";
 my $uri="";
 my $diff="";
 my $output="";
+my $os="$^O";
+
+
+if ( $os eq "darwin" ){
+     plan skip_all => 'No checks on MacOS: delv has no crypto';
+}
 
 die "Unable to open $prg" unless -f $prg;
 
