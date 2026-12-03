@@ -2469,13 +2469,17 @@ hex2ascii() {
 string_to_asciihex() {
      local string="$1"
      local -i i eos
-     local output=""
+     local output="" byte_hex=""
 
      eos=${#string}-1
      for (( i=0; i<eos; i++ )); do
-          output+="$(printf "%02x," "'${string:i:1}")"
+          printf -v byte_hex "%02x," "'${string:i:1}"
+          output+="$byte_hex"
      done
-     [[ -n "$string" ]] && output+="$(printf "%02x" "'${string:eos:1}")"
+     if [[ -n "$string" ]]; then
+          printf -v byte_hex "%02x" "'${string:eos:1}"
+          output+="$byte_hex"
+     fi
      tm_out "$output"
      return 0
 
@@ -4022,7 +4026,7 @@ neat_header(){
 neat_list(){
      local hexcode="$1"
      local ossl_cipher="$2" exprt="$5" tls_cipher=""
-     local kx enc strength line what_dh bits
+     local kx enc strength line what_dh bits cipher_name=""
      local -i i len
      local how2show="$6"
 
@@ -4053,11 +4057,17 @@ neat_list(){
      # global var SHOW_EACH_C determines whether we display all tested ciphers
      if [[ "$how2show" != true ]]; then
           if [[ "$DISPLAY_CIPHERNAMES" =~ rfc ]]; then
-               line="$(printf -- " %-7s %-49s %-10s %-12s%-8s" "$hexcode" "$tls_cipher" "$kx" "$enc" "$strength")"
-               [[ "$DISPLAY_CIPHERNAMES" != rfc-only ]] && line+="$(printf -- " %-33s${SHOW_EACH_C:+  %-0s}" "$ossl_cipher")"
+               printf -v line " %-7s %-49s %-10s %-12s%-8s" "$hexcode" "$tls_cipher" "$kx" "$enc" "$strength"
+               if [[ "$DISPLAY_CIPHERNAMES" != rfc-only ]]; then
+                    printf -v cipher_name " %-33s${SHOW_EACH_C:+  %-0s}" "$ossl_cipher"
+                    line+="$cipher_name"
+               fi
           else
-               line="$(printf -- " %-7s %-33s %-10s %-12s%-8s" "$hexcode" "$ossl_cipher" "$kx" "$enc" "$strength")"
-               [[ "$DISPLAY_CIPHERNAMES" != openssl-only ]] && line+="$(printf -- " %-49s${SHOW_EACH_C:+  %-0s}" "$tls_cipher")"
+               printf -v line " %-7s %-33s %-10s %-12s%-8s" "$hexcode" "$ossl_cipher" "$kx" "$enc" "$strength"
+               if [[ "$DISPLAY_CIPHERNAMES" != openssl-only ]]; then
+                    printf -v cipher_name " %-49s${SHOW_EACH_C:+  %-0s}" "$tls_cipher"
+                    line+="$cipher_name"
+               fi
           fi
           if [[ -z "$how2show" ]]; then
                tm_out "$line"
@@ -5217,18 +5227,18 @@ modify_clienthello() {
      fi
 
      len_extensions=${#tls_extensions}/2
-     len_extensions_hex=$(printf "%02x\n" $len_extensions)
+     printf -v len_extensions_hex "%02x" "$len_extensions"
      len2twobytes "$len_extensions_hex"
      tls_extensions="${LEN_STR:0:2}${LEN_STR:4:2}${tls_extensions}"
 
      tls_client_hello="${tls_clientversion}${tls_random}${tls_sid}${tls_cipher_suites}${tls_compression_methods}${tls_extensions}"
      len_clienthello=${#tls_client_hello}/2
-     len_clienthello_hex=$(printf "%02x\n" $len_clienthello)
+     printf -v len_clienthello_hex "%02x" "$len_clienthello"
      len2twobytes "$len_clienthello_hex"
      tls_handshake_ascii="${handshake_msg_type}00${LEN_STR:0:2}${LEN_STR:4:2}${tls_client_hello}"
 
      tls_handshake_ascii_len=${#tls_handshake_ascii}/2
-     tls_handshake_ascii_len_hex=$(printf "%02x\n" $tls_handshake_ascii_len)
+     printf -v tls_handshake_ascii_len_hex "%02x" "$tls_handshake_ascii_len"
      len2twobytes "$tls_handshake_ascii_len_hex"
      tls_handshake_ascii="${tls_content_type}${tls_version_reclayer}${LEN_STR:0:2}${LEN_STR:4:2}${tls_handshake_ascii}"
      tm_out "$tls_handshake_ascii"
@@ -5417,7 +5427,7 @@ run_client_simulation() {
      local -i ret=0 sclient_success nr_ossl_fail save_max_ossl_fail
      local jsonID="clientsimulation"
      local client_service=""
-     local append_fileout=""
+     local append_fileout="" formatted=""
 
      # source the external file
      . "$TESTSSL_INSTALL_DIR/etc/client-simulation.txt" 2>/dev/null
@@ -5476,7 +5486,8 @@ run_client_simulation() {
           if "${current[i]}" || "$ALL_CLIENTS" ; then
                # for ANY we test this service or if the service we determined from STARTTLS matches
                if [[ "${service[i]}" == ANY ]] || [[ "${service[i]}" =~ $client_service ]]; then
-                    out " $(printf -- "%-36s" "${names[i]}")"
+                    printf -v formatted " %-36s" "${names[i]}"
+                    out "$formatted"
                     if "$using_sockets" && [[ -n "${handshakebytes[i]}" ]]; then
                          client_simulation_sockets "${handshakebytes[i]}"
                          sclient_success=$?
@@ -5624,14 +5635,17 @@ run_client_simulation() {
                          if [[ -n "$what_dh" ]]; then
                               [[ -n "$curve" ]] && curve="($curve)"
                               if [[ "$what_dh" =~ MLKEM ]] || [[ "$what_dh" =~ Kyber ]]; then
-                                   pr_kem_quality "$bits" "$(printf -- "%-12s" "$what_dh")"
-                                   append_fileout+="$(printf -- "%-12s" "$what_dh")"
+                                   printf -v formatted "%-12s" "$what_dh"
+                                   pr_kem_quality "$bits" "$formatted"
+                                   append_fileout+="$formatted"
                               elif [[ "$what_dh" == ECDH ]]; then
-                                   pr_ecdh_quality "$bits" "$(printf -- "%-12s" "$bits bit $what_dh") $curve"
-                                   append_fileout+="$(printf -- "%-12s" "$bits bit $what_dh") $curve"
+                                   printf -v formatted "%-12s" "$bits bit $what_dh"
+                                   pr_ecdh_quality "$bits" "$formatted $curve"
+                                   append_fileout+="$formatted $curve"
                               else
-                                   pr_dh_quality "$bits" "$(printf -- "%-12s" "$bits bit $what_dh") $curve"
-                                   append_fileout+="$(printf -- "%-12s" "$bits bit $what_dh") $curve"
+                                   printf -v formatted "%-12s" "$bits bit $what_dh"
+                                   pr_dh_quality "$bits" "$formatted $curve"
+                                   append_fileout+="$formatted $curve"
                               fi
                          else
                               if "$HAS_DH_BITS" || { "$using_sockets" && [[ -n "${handshakebytes[i]}" ]]; }; then
@@ -12901,9 +12915,9 @@ sockread_fast() {
 
 len2twobytes() {
      local len_arg1=${#1}
-     [[ $len_arg1 -le 2 ]] && LEN_STR=$(printf "00, %02s \n" "$1")
-     [[ $len_arg1 -eq 3 ]] && LEN_STR=$(printf "0%s, %02s \n" "${1:0:1}" "${1:1:2}")
-     [[ $len_arg1 -eq 4 ]] && LEN_STR=$(printf "%02s, %02s \n" "${1:0:2}" "${1:2:2}")
+     [[ $len_arg1 -le 2 ]] && printf -v LEN_STR "00, %02s " "$1"
+     [[ $len_arg1 -eq 3 ]] && printf -v LEN_STR "0%s, %02s " "${1:0:1}" "${1:1:2}"
+     [[ $len_arg1 -eq 4 ]] && printf -v LEN_STR "%02s, %02s " "${1:0:2}" "${1:2:2}"
 }
 
 
@@ -13814,7 +13828,7 @@ chacha20_Qround() {
      y=$((y << 7))
      b=$((x | y))
 
-     tm_out "$(printf "%X" $a) $(printf "%X" $b) $(printf "%X" $c) $(printf "%X" $d)"
+     printf "%X %X %X %X" "$a" "$b" "$c" "$d"
      return 0
 }
 
@@ -13883,22 +13897,22 @@ chacha20_block() {
      read -r ws0 ws1 ws2 ws3 ws4 ws5 ws6 ws7 ws8 ws9 ws10 ws11 ws12 ws13 ws14 ws15 <<< "$working_state"
 
      # Add working state to state
-     s0="$(printf "%08X" $(((0x$s0+0x$ws0) & 0xffffffff)))"
-     s1="$(printf "%08X" $(((0x$s1+0x$ws1) & 0xffffffff)))"
-     s2="$(printf "%08X" $(((0x$s2+0x$ws2) & 0xffffffff)))"
-     s3="$(printf "%08X" $(((0x$s3+0x$ws3) & 0xffffffff)))"
-     s4="$(printf "%08X" $(((0x$s4+0x$ws4) & 0xffffffff)))"
-     s5="$(printf "%08X" $(((0x$s5+0x$ws5) & 0xffffffff)))"
-     s6="$(printf "%08X" $(((0x$s6+0x$ws6) & 0xffffffff)))"
-     s7="$(printf "%08X" $(((0x$s7+0x$ws7) & 0xffffffff)))"
-     s8="$(printf "%08X" $(((0x$s8+0x$ws8) & 0xffffffff)))"
-     s9="$(printf "%08X" $(((0x$s9+0x$ws9) & 0xffffffff)))"
-     s10="$(printf "%08X" $(((0x$s10+0x$ws10) & 0xffffffff)))"
-     s11="$(printf "%08X" $(((0x$s11+0x$ws11) & 0xffffffff)))"
-     s12="$(printf "%08X" $(((0x$s12+0x$ws12) & 0xffffffff)))"
-     s13="$(printf "%08X" $(((0x$s13+0x$ws13) & 0xffffffff)))"
-     s14="$(printf "%08X" $(((0x$s14+0x$ws14) & 0xffffffff)))"
-     s15="$(printf "%08X" $(((0x$s15+0x$ws15) & 0xffffffff)))"
+     printf -v s0 "%08X" $(((0x$s0+0x$ws0) & 0xffffffff))
+     printf -v s1 "%08X" $(((0x$s1+0x$ws1) & 0xffffffff))
+     printf -v s2 "%08X" $(((0x$s2+0x$ws2) & 0xffffffff))
+     printf -v s3 "%08X" $(((0x$s3+0x$ws3) & 0xffffffff))
+     printf -v s4 "%08X" $(((0x$s4+0x$ws4) & 0xffffffff))
+     printf -v s5 "%08X" $(((0x$s5+0x$ws5) & 0xffffffff))
+     printf -v s6 "%08X" $(((0x$s6+0x$ws6) & 0xffffffff))
+     printf -v s7 "%08X" $(((0x$s7+0x$ws7) & 0xffffffff))
+     printf -v s8 "%08X" $(((0x$s8+0x$ws8) & 0xffffffff))
+     printf -v s9 "%08X" $(((0x$s9+0x$ws9) & 0xffffffff))
+     printf -v s10 "%08X" $(((0x$s10+0x$ws10) & 0xffffffff))
+     printf -v s11 "%08X" $(((0x$s11+0x$ws11) & 0xffffffff))
+     printf -v s12 "%08X" $(((0x$s12+0x$ws12) & 0xffffffff))
+     printf -v s13 "%08X" $(((0x$s13+0x$ws13) & 0xffffffff))
+     printf -v s14 "%08X" $(((0x$s14+0x$ws14) & 0xffffffff))
+     printf -v s15 "%08X" $(((0x$s15+0x$ws15) & 0xffffffff))
 
      # serialize the state
      s0="${s0:6:2}${s0:4:2}${s0:2:2}${s0:0:2}"
@@ -13931,7 +13945,7 @@ chacha20() {
      local ciphertext="$3"
      local -i i ciphertext_len num_blocks mod_check
      local -i i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
-     local keystream plaintext=""
+     local keystream plaintext="" counter_hex="" xor_hex=""
      local enc_chacha_used=false
 
      if "$HAS_CHACHA20"; then
@@ -13954,8 +13968,9 @@ chacha20() {
      for (( i=0; i < num_blocks; i++)); do
           i1=$((128*i)); i2=$((i1+8)); i3=$((i1+16)); i4=$((i1+24)); i5=$((i1+32)); i6=$((i1+40)); i7=$((i1+48)); i8=$((i1+56))
           i9=$((i1+64)); i10=$((i1+72)); i11=$((i1+80)); i12=$((i1+88)); i13=$((i1+96)); i14=$((i1+104)); i15=$((i1+112)); i16=$((i1+120))
-          keystream="$(chacha20_block "$key" "$(printf "%08X" $counter)" "$nonce")"
-          plaintext+="$(printf "%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X" \
+          printf -v counter_hex "%08X" "$counter"
+          keystream="$(chacha20_block "$key" "$counter_hex" "$nonce")"
+          printf -v xor_hex "%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X%08X" \
                "$((0x${ciphertext:i1:8} ^ 0x${keystream:0:8}))" \
                "$((0x${ciphertext:i2:8} ^ 0x${keystream:8:8}))" \
                "$((0x${ciphertext:i3:8} ^ 0x${keystream:16:8}))" \
@@ -13971,16 +13986,19 @@ chacha20() {
                "$((0x${ciphertext:i13:8} ^ 0x${keystream:96:8}))" \
                "$((0x${ciphertext:i14:8} ^ 0x${keystream:104:8}))" \
                "$((0x${ciphertext:i15:8} ^ 0x${keystream:112:8}))" \
-               "$((0x${ciphertext:i16:8} ^ 0x${keystream:120:8}))")"
+               "$((0x${ciphertext:i16:8} ^ 0x${keystream:120:8}))"
+          plaintext+="$xor_hex"
           counter+=1
      done
 
      mod_check=$ciphertext_len%128
      if [[ $mod_check -ne 0 ]]; then
-          keystream="$(chacha20_block "$key" "$(printf "%08X" $counter)" "$nonce")"
+          printf -v counter_hex "%08X" "$counter"
+          keystream="$(chacha20_block "$key" "$counter_hex" "$nonce")"
           i1=$((128*num_blocks))
           for (( i=0; i < mod_check; i+=2 )); do
-               plaintext+="$(printf "%02X" "$((0x${ciphertext:i1:2} ^ 0x${keystream:i:2}))")"
+               printf -v xor_hex "%02X" "$((0x${ciphertext:i1:2} ^ 0x${keystream:i:2}))"
+               plaintext+="$xor_hex"
                i1+=2
           done
      fi
@@ -14187,14 +14205,15 @@ chacha20_aead_encrypt() {
 # See Section 6.1, Section 6.2, and Appendix A.3 of NIST SP 800-38C and
 # Section 5.3 of RFC 5116.
 generate-ccm-counter-blocks() {
-     local ctr="02${1}000000" ctr_msb blocks=""
+     local ctr="02${1}000000" ctr_msb blocks="" counter_hex=""
      local -i i ctr_lsb n="$2"
 
      ctr_msb="${ctr:0:24}"
      ctr_lsb=0x${ctr:24:8}
 
      for (( i=0; i <= n; i+=1 )); do
-          blocks+="${ctr_msb}$(printf "%08X" "$ctr_lsb")"
+          printf -v counter_hex "%08X" "$ctr_lsb"
+          blocks+="$ctr_msb$counter_hex"
           ctr_lsb+=1
      done
      hex2binary "$blocks"
@@ -14264,7 +14283,7 @@ ccm-compute-tag() {
      for (( i=0; i < nr_blocks; i++ )); do
           # XOR current block with previous block and then encrypt
           [[ $i -ne 0 ]] &&
-               tag="$(printf "%08X%08X%08X%08X" "$((0x${b:0:8} ^ 0x${tag:0:8}))" "$((0x${b:8:8} ^ 0x${tag:8:8}))" "$((0x${b:16:8} ^ 0x${tag:16:8}))" "$((0x${b:24:8} ^ 0x${tag:24:8}))")"
+               printf -v tag "%08X%08X%08X%08X" "$((0x${b:0:8} ^ 0x${tag:0:8}))" "$((0x${b:8:8} ^ 0x${tag:8:8}))" "$((0x${b:16:8} ^ 0x${tag:16:8}))" "$((0x${b:24:8} ^ 0x${tag:24:8}))"
 
           tag="$(hex2binary "$tag" | $OPENSSL enc "$cipher" -K "$key" -nopad 2>/dev/null | hexdump -v -e '16/1 "%02X"')"
           b="${b:32}"
@@ -14288,7 +14307,7 @@ ccm-decrypt() {
      local plaintext="" expected_tag computed_tag
      local -i i i1 i2 i3 i4 tag_len
      local -i ciphertext_len n mod_check
-     local s s0
+     local s s0 xor_hex=""
 
      [[ ${#nonce} -ne 24 ]] && return 7
 
@@ -14318,14 +14337,16 @@ ccm-decrypt() {
      [[ $mod_check -ne 0 ]] && n=$((n-1))
      for (( i=0; i < n; i++ )); do
           i1=$((32*i)); i2=$((i1+8)); i3=$((i1+16)); i4=$((i1+24))
-          plaintext+="$(printf "%08X%08X%08X%08X" "$((0x${ciphertext:i1:8} ^ 0x${s:i1:8}))" "$((0x${ciphertext:i2:8} ^ 0x${s:i2:8}))" "$((0x${ciphertext:i3:8} ^ 0x${s:i3:8}))" "$((0x${ciphertext:i4:8} ^ 0x${s:i4:8}))")"
+          printf -v xor_hex "%08X%08X%08X%08X" "$((0x${ciphertext:i1:8} ^ 0x${s:i1:8}))" "$((0x${ciphertext:i2:8} ^ 0x${s:i2:8}))" "$((0x${ciphertext:i3:8} ^ 0x${s:i3:8}))" "$((0x${ciphertext:i4:8} ^ 0x${s:i4:8}))"
+          plaintext+="$xor_hex"
      done
 
      # If the length of the ciphertext is not an even multiple of 16 bytes, then handle the final incomplete block.
      if [[ $mod_check -ne 0 ]]; then
           i1=$((32*n))
           for (( i=0; i < mod_check; i+=2 )); do
-               plaintext+="$(printf "%02X" "$((0x${ciphertext:i1:2} ^ 0x${s:i1:2}))")"
+               printf -v xor_hex "%02X" "$((0x${ciphertext:i1:2} ^ 0x${s:i1:2}))"
+               plaintext+="$xor_hex"
                i1+=2
           done
      fi
@@ -14335,9 +14356,9 @@ ccm-decrypt() {
 
           # Decrypt the authentication tag that was provided with the message
           if [[ $tag_len -eq 16 ]]; then
-               expected_tag="$(printf "%08X%08X" "$((0x${enciphered_expected_tag:0:8} ^ 0x${s0:0:8}))" "$((0x${enciphered_expected_tag:8:8} ^ 0x${s0:8:8}))")"
+               printf -v expected_tag "%08X%08X" "$((0x${enciphered_expected_tag:0:8} ^ 0x${s0:0:8}))" "$((0x${enciphered_expected_tag:8:8} ^ 0x${s0:8:8}))"
           elif [[ $tag_len -eq 32 ]]; then
-               expected_tag="$(printf "%08X%08X%08X%08X" "$((0x${enciphered_expected_tag:0:8} ^ 0x${s0:0:8}))" "$((0x${enciphered_expected_tag:8:8} ^ 0x${s0:8:8}))" "$((0x${enciphered_expected_tag:16:8} ^ 0x${s0:16:8}))" "$((0x${enciphered_expected_tag:24:8} ^ 0x${s0:24:8}))")"
+               printf -v expected_tag "%08X%08X%08X%08X" "$((0x${enciphered_expected_tag:0:8} ^ 0x${s0:0:8}))" "$((0x${enciphered_expected_tag:8:8} ^ 0x${s0:8:8}))" "$((0x${enciphered_expected_tag:16:8} ^ 0x${s0:16:8}))" "$((0x${enciphered_expected_tag:24:8} ^ 0x${s0:24:8}))"
           else
                return 7
           fi
@@ -14368,7 +14389,7 @@ ccm-encrypt() {
      local ciphertext="" tag encrypted_tag
      local -i i i1 i2 i3 i4
      local -i plaintext_len n mod_check
-     local s s0
+     local s s0 xor_hex=""
 
      [[ ${#nonce} -ne 24 ]] && return 7
 
@@ -14393,9 +14414,9 @@ ccm-encrypt() {
 
      # encrypt the authentication tag using the first 16 bytes of the keystrem ($s)
      if [[ $tag_len -eq 16 ]]; then
-          encrypted_tag="$(printf "%08X%08X" "$((0x${tag:0:8} ^ 0x${s:0:8}))" "$((0x${tag:8:8} ^ 0x${s:8:8}))")"
+          printf -v encrypted_tag "%08X%08X" "$((0x${tag:0:8} ^ 0x${s:0:8}))" "$((0x${tag:8:8} ^ 0x${s:8:8}))"
      elif [[ $tag_len -eq 32 ]]; then
-          encrypted_tag="$(printf "%08X%08X%08X%08X" "$((0x${tag:0:8} ^ 0x${s:0:8}))" "$((0x${tag:8:8} ^ 0x${s:8:8}))" "$((0x${tag:16:8} ^ 0x${s:16:8}))" "$((0x${tag:24:8} ^ 0x${s:24:8}))")"
+          printf -v encrypted_tag "%08X%08X%08X%08X" "$((0x${tag:0:8} ^ 0x${s:0:8}))" "$((0x${tag:8:8} ^ 0x${s:8:8}))" "$((0x${tag:16:8} ^ 0x${s:16:8}))" "$((0x${tag:24:8} ^ 0x${s:24:8}))"
      else
           return 7
      fi
@@ -14406,13 +14427,15 @@ ccm-encrypt() {
      [[ $mod_check -ne 0 ]] && n=$((n-1))
      for (( i=0; i < n; i++ )); do
           i1=$((32*i)); i2=$((i1+8)); i3=$((i1+16)); i4=$((i1+24))
-          ciphertext+="$(printf "%08X%08X%08X%08X" "$((0x${plaintext:i1:8} ^ 0x${s:i1:8}))" "$((0x${plaintext:i2:8} ^ 0x${s:i2:8}))" "$((0x${plaintext:i3:8} ^ 0x${s:i3:8}))" "$((0x${plaintext:i4:8} ^ 0x${s:i4:8}))")"
+          printf -v xor_hex "%08X%08X%08X%08X" "$((0x${plaintext:i1:8} ^ 0x${s:i1:8}))" "$((0x${plaintext:i2:8} ^ 0x${s:i2:8}))" "$((0x${plaintext:i3:8} ^ 0x${s:i3:8}))" "$((0x${plaintext:i4:8} ^ 0x${s:i4:8}))"
+          ciphertext+="$xor_hex"
      done
      # If the length of the plaintext is not an even multiple of 16 bytes, then handle the final incomplete block.
      if [[ $mod_check -ne 0 ]]; then
           i1=$((32*n))
           for (( i=0; i < mod_check; i+=2 )); do
-               ciphertext+="$(printf "%02X" "$((0x${plaintext:i1:2} ^ 0x${s:i1:2}))")"
+               printf -v xor_hex "%02X" "$((0x${plaintext:i1:2} ^ 0x${s:i1:2}))"
+               ciphertext+="$xor_hex"
                i1+=2
           done
      fi
@@ -14457,7 +14480,7 @@ gcm_mult() {
           zh=$((zh^0x${gcm_ctx_hh[$hi]}))
           zl=$((zl^0x${gcm_ctx_hl[$hi]}))
      done
-     output="$(printf "%016X" $zh)$(printf "%016X" $zl)"
+     printf -v output "%016X%016X" "$zh" "$zl"
      tm_out "${output:0:2} ${output:2:2} ${output:4:2} ${output:6:2} ${output:8:2} ${output:10:2} ${output:12:2} ${output:14:2} ${output:16:2} ${output:18:2} ${output:20:2} ${output:22:2} ${output:24:2} ${output:26:2} ${output:28:2} ${output:30:2}"
      return 0
 }
@@ -14471,10 +14494,11 @@ generate_gcm_ctr() {
      local -i nr_blocks="$1"
      local nonce="$2"
      local -i i
-     local ctr=""
+     local ctr="" counter_hex=""
 
      for (( i=1; i <= nr_blocks; i++ )); do
-          ctr+="${nonce}$(printf "%08X" "$i")"
+          printf -v counter_hex "%08X" "$i"
+          ctr+="$nonce$counter_hex"
      done
      hex2binary "$ctr"
      return 0
@@ -14497,7 +14521,7 @@ gcm() {
      local -a -i tag
      local -a gcm_ctx_buf=("00" "00" "00" "00" "00" "00" "00" "00" "00" "00" "00" "00" "00" "00" "00" "00" )
      local -i i j hi lo vl vh t length
-     local h hl="" hh="" buf ectr base_ectr tmp
+     local h hl="" hh="" buf ectr base_ectr tmp formatted=""
      local -i input_len="$((${#input}/2))" aad_len="$((${#aad}/2))" use_len
 
      if "$compute_tag"; then
@@ -14538,15 +14562,18 @@ gcm() {
 
           # place HL and HH in strings so that can be passed to gcm_mult
           for (( i=0; i < 16; i++ )); do
-               hl+="$(printf "%016X" ${gcm_ctx_hl[i]}) "
-               hh+="$(printf "%016X" ${gcm_ctx_hh[i]}) "
+               printf -v formatted "%016X " "${gcm_ctx_hl[i]}"
+               hl+="$formatted"
+               printf -v formatted "%016X " "${gcm_ctx_hh[i]}"
+               hh+="$formatted"
           done
 
           # Feed any additional authenticated data into the computation for the authentication tag.
           for (( i=0; i < aad_len; i+=use_len )); do
                [[ $((aad_len-i)) -lt 16 ]] && use_len=$((aad_len-i)) || use_len=16
                for (( j=0; j < use_len; j++ )); do
-                    gcm_ctx_buf[j]="$(printf "%02X" $((0x${gcm_ctx_buf[j]} ^ 0x${aad:$((2*i+2*j)):2})))"
+                    printf -v formatted "%02X" $((0x${gcm_ctx_buf[j]} ^ 0x${aad:$((2*i+2*j)):2}))
+                    gcm_ctx_buf[j]="$formatted"
                done
 
                buf="$(gcm_mult $hl $hh ${gcm_ctx_buf[0]} ${gcm_ctx_buf[1]} ${gcm_ctx_buf[2]} ${gcm_ctx_buf[3]} ${gcm_ctx_buf[4]} ${gcm_ctx_buf[5]} ${gcm_ctx_buf[6]} ${gcm_ctx_buf[7]} ${gcm_ctx_buf[8]} ${gcm_ctx_buf[9]} ${gcm_ctx_buf[10]} ${gcm_ctx_buf[11]} ${gcm_ctx_buf[12]} ${gcm_ctx_buf[13]} ${gcm_ctx_buf[14]} ${gcm_ctx_buf[15]})"
@@ -14566,18 +14593,22 @@ gcm() {
           [[ $length -lt 16 ]] && use_len=$length || use_len=16
 
           if [[ $use_len -eq 16 ]]; then
-               tmp="$(printf "%08X%08X%08X%08X" "$((0x${ectr:0:8} ^ 0x${input:0:8}))" "$((0x${ectr:8:8} ^ 0x${input:8:8}))" "$((0x${ectr:16:8} ^ 0x${input:16:8}))" "$((0x${ectr:24:8} ^ 0x${input:24:8}))")"
+               printf -v tmp "%08X%08X%08X%08X" \
+                    "$((0x${ectr:0:8} ^ 0x${input:0:8}))" "$((0x${ectr:8:8} ^ 0x${input:8:8}))" \
+                    "$((0x${ectr:16:8} ^ 0x${input:16:8}))" "$((0x${ectr:24:8} ^ 0x${input:24:8}))"
           else
                tmp=""
                for (( i=0; i < use_len; i++ )); do
-                    tmp+="$(printf "%02X" $((0x${ectr:$((2*i)):2} ^ 0x${input:$((2*i)):2})))"
+                    printf -v formatted "%02X" $((0x${ectr:$((2*i)):2} ^ 0x${input:$((2*i)):2}))
+                    tmp+="$formatted"
                done
           fi
           output+="$tmp"
           if "$compute_tag"; then
                [[ $mode == decrypt ]] && tmp="${input:0:32}"
                for (( i=0; i < use_len; i++ )); do
-                    gcm_ctx_buf[i]="$(printf "%02X" $((0x${gcm_ctx_buf[i]} ^ 0x${tmp:$((2*i)):2})))"
+                    printf -v formatted "%02X" $((0x${gcm_ctx_buf[i]} ^ 0x${tmp:$((2*i)):2}))
+                    gcm_ctx_buf[i]="$formatted"
                done
           fi
           ectr="${ectr:32}"
@@ -14601,9 +14632,10 @@ gcm() {
           done
 
           if [[ $input_len -ne 0 ]] || [[ $aad_len -ne 0 ]]; then
-               buf="$(printf "%016X" $aad_len)$(printf "%016X" $input_len)"
+               printf -v buf "%016X%016X" "$aad_len" "$input_len"
                for (( i=0; i < 16; i++ )); do
-                    gcm_ctx_buf[i]="$(printf "%02X" $((0x${gcm_ctx_buf[i]} ^ 0x${buf:$((2*i)):2})))"
+                    printf -v formatted "%02X" $((0x${gcm_ctx_buf[i]} ^ 0x${buf:$((2*i)):2}))
+                    gcm_ctx_buf[i]="$formatted"
                done
 
                buf="$(gcm_mult $hl $hh ${gcm_ctx_buf[0]} ${gcm_ctx_buf[1]} ${gcm_ctx_buf[2]} ${gcm_ctx_buf[3]} ${gcm_ctx_buf[4]} ${gcm_ctx_buf[5]} ${gcm_ctx_buf[6]} ${gcm_ctx_buf[7]} ${gcm_ctx_buf[8]} ${gcm_ctx_buf[9]} ${gcm_ctx_buf[10]} ${gcm_ctx_buf[11]} ${gcm_ctx_buf[12]} ${gcm_ctx_buf[13]} ${gcm_ctx_buf[14]} ${gcm_ctx_buf[15]})"
@@ -14613,7 +14645,8 @@ gcm() {
                done
           fi
           for (( i=0; i < 16; i++ )); do
-               output+="$(printf "%02X" ${tag[i]})"
+               printf -v formatted "%02X" ${tag[i]}
+               output+="$formatted"
           done
      fi
      tm_out "$output"
@@ -14881,6 +14914,7 @@ check_tls_serverhellodone() {
      local tls_handshake_ascii="" tls_alert_ascii=""
      local -i i tls_hello_ascii_len tls_handshake_ascii_len tls_alert_ascii_len
      local -i msg_len remaining tls_serverhello_ascii_len sid_len
+     local record_len_hex=""
      local -i j offset tls_extensions_len extension_len
      local tls_content_type tls_protocol tls_msg_type extension_type
      local tls_err_level
@@ -14925,7 +14959,8 @@ check_tls_serverhellodone() {
           if [[ "$tls_content_type" == 16 ]]; then
                tls_handshake_ascii+="${tls_hello_ascii:i:msg_len}"
                tls_handshake_ascii_len=${#tls_handshake_ascii}
-               decrypted_response+="$tls_content_type$tls_protocol$(printf "%04X" $((msg_len/2)))${tls_hello_ascii:i:msg_len}"
+               printf -v record_len_hex "%04X" "$((msg_len/2))"
+               decrypted_response+="$tls_content_type$tls_protocol$record_len_hex${tls_hello_ascii:i:msg_len}"
                # the ServerHello MUST be the first handshake message
                [[ $tls_handshake_ascii_len -ge 2 ]] && [[ "${tls_handshake_ascii:0:2}" != 02 ]] && return 2
                if [[ $tls_handshake_ascii_len -ge 12 ]]; then
@@ -14973,7 +15008,8 @@ check_tls_serverhellodone() {
                fi
           elif [[ "$tls_content_type" == 15 ]]; then   # TLS ALERT
                tls_alert_ascii+="${tls_hello_ascii:i:msg_len}"
-               decrypted_response+="$tls_content_type$tls_protocol$(printf "%04X" $((msg_len/2)))${tls_hello_ascii:i:msg_len}"
+               printf -v record_len_hex "%04X" "$((msg_len/2))"
+               decrypted_response+="$tls_content_type$tls_protocol$record_len_hex${tls_hello_ascii:i:msg_len}"
           elif [[ "$tls_content_type" == 17 ]] && [[ -n "$key" ]]; then # encrypted data
                # The header information was added to additional data in TLSv1.3 draft 25.
                "$include_headers" || additional_data=""
@@ -14989,7 +15025,8 @@ check_tls_serverhellodone() {
                     plaintext_len=$((plaintext_len-2))
                done
                tls_content_type="${plaintext:plaintext_len:2}"
-               decrypted_response+="${tls_content_type}0301$(printf "%04X" $((plaintext_len/2)))${plaintext:0:plaintext_len}"
+               printf -v record_len_hex "%04X" "$((plaintext_len/2))"
+               decrypted_response+="${tls_content_type}0301$record_len_hex${plaintext:0:plaintext_len}"
                case "$tls_content_type" in
                     15) tls_alert_ascii+="${plaintext:0:plaintext_len}" ;;
                     16) tls_handshake_ascii+="${plaintext:0:plaintext_len}"
@@ -16782,7 +16819,7 @@ prepare_tls_clienthello() {
      local -i i j len_ciph_suites_byte len_extension len_padding_extension len_all len_session_id
      local len_sni_listlen len_sni_ext len_extension_hex len_padding_extension_hex
      local cipher_suites len_ciph_suites len_ciph_suites_word
-     local len_client_hello_word len_all_word
+     local len_client_hello_word len_all_word len_all_hex=""
      local ecc_cipher_suite_found=false
      local extension_signature_algorithms extension_heartbeat session_id
      local extension_session_ticket extension_next_protocol
@@ -16801,7 +16838,7 @@ prepare_tls_clienthello() {
      len_ciph_suites_byte+=2
 
      # we have additional 2 chars \x in each 2 byte string and 2 byte ciphers, so we need to divide by 4:
-     len_ciph_suites=$(printf "%02x\n" $(( len_ciph_suites_byte / 4 )))
+     printf -v len_ciph_suites "%02x" "$((len_ciph_suites_byte / 4))"
      len2twobytes "$len_ciph_suites"
      len_ciph_suites_word="$LEN_STR"
      #[[ $DEBUG -ge 3 ]] && echo $len_ciph_suites_word
@@ -17096,7 +17133,7 @@ prepare_tls_clienthello() {
           len_extension=${#all_extensions}
           len_extension+=2
           len_extension=$len_extension/4
-          len_extension_hex=$(printf "%02x\n" $len_extension)
+          printf -v len_extension_hex "%02x" "$len_extension"
 
           # If the length of the Client Hello would be between 256 and 511 bytes,
           # then add a padding extension (see RFC 7685)
@@ -17109,11 +17146,11 @@ prepare_tls_clienthello() {
                else
                     len_padding_extension=$((508 - len_all))
                fi
-               len_padding_extension_hex=$(printf "%02x\n" $len_padding_extension)
+               printf -v len_padding_extension_hex "%02x" "$len_padding_extension"
                len2twobytes "$len_padding_extension_hex"
                all_extensions+="\\x00\\x15\\x${LEN_STR:0:2}\\x${LEN_STR:4:2}${padding_bytes:0:$((4*len_padding_extension))}"
                len_extension=$len_extension+$len_padding_extension+0x4
-               len_extension_hex=$(printf "%02x\n" $len_extension)
+               printf -v len_extension_hex "%02x" "$len_extension"
           elif [[ ! "$extra_extensions_list" =~ \ 0015\  ]] && [[ $((len_all%256)) -eq 10 || $((len_all%256)) -eq 14 ]]; then
                # Some servers fail if the length of the ClientHello is 522, 778, 1034, 1290, ... bytes.
                # A few servers also fail if the length is 526, 782, 1038, 1294, ... bytes.
@@ -17144,7 +17181,8 @@ prepare_tls_clienthello() {
           len_all=$((0x$len_ciph_suites + len_session_id + 0x27 + 0x$len_extension_hex + 0x2))
      fi
      "$offer_compression" && len_all+=2
-     len2twobytes $(printf "%02x\n" $len_all)
+     printf -v len_all_hex "%02x" "$len_all"
+     len2twobytes "$len_all_hex"
      len_client_hello_word="$LEN_STR"
      #[[ $DEBUG -ge 3 ]] && echo $len_client_hello_word
 
@@ -17154,7 +17192,8 @@ prepare_tls_clienthello() {
           len_all=$((0x$len_ciph_suites + len_session_id + 0x2b + 0x$len_extension_hex + 0x2))
      fi
      "$offer_compression" && len_all+=2
-     len2twobytes $(printf "%02x\n" $len_all)
+     printf -v len_all_hex "%02x" "$len_all"
+     len2twobytes "$len_all_hex"
      len_all_word="$LEN_STR"
      #[[ $DEBUG -ge 3 ]] && echo $len_all_word
 
