@@ -23517,7 +23517,7 @@ get_dnssec_status() {
      # comment lines: status lines start with a single ";" while trace and
      # error lines start with ";;". Resolver failures land on stderr.
      #
-     # TL;DR: +cdflag ist key here
+     # TL;DR: +cdflag is key here
      #
      # There is a general problem for all  DNS lookups, when your upstream DNS is is @  a validating
      # DNSSEC resolver. E.g. with bare "host" and DNSSEC configured bind it gives more
