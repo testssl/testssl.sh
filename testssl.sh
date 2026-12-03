@@ -11768,32 +11768,35 @@ run_fs() {
                     fi
                fi
           done
-          pr_bold " KEMs offered                 "
-          if [[ -n "$kems_offered" ]]; then
-               out_row_aligned_max_width_by_entry "$kems_offered" "                              " $TERM_WIDTH pr_kem_param_set_quality
-               outln
-               fileout "${jsonID}_KEMs" "OK" "$kems_offered"
-          else
-               prln_svrty_low "None"
-               fileout "${jsonID}_KEMs" "LOW" "No KEMs offered"
-          fi
-          if [[ -n "$curves_offered" ]]; then
-               pr_bold " Elliptic curves offered:     "
-               out_row_aligned_max_width_by_entry "$curves_offered" "                              " $TERM_WIDTH pr_ecdh_curve_quality
-               outln
-               # severity ratings based on quality specified by
-               # pr_ecdh_quality() for shortest curve offered.
-               if [[ "$low" -le 163 ]]; then
-                    fileout "${jsonID}_ECDHE_curves" "MEDIUM" "$curves_offered"
-               elif [[ "$low" -le 193 ]]; then
-                    fileout "${jsonID}_ECDHE_curves" "LOW" "$curves_offered"
-               elif [[ "$low" -le 224 ]]; then
-                    fileout "${jsonID}_ECDHE_curves" "INFO" "$curves_offered"
-               else
-                    fileout "${jsonID}_ECDHE_curves" "OK" "$curves_offered"
-               fi
-          fi
      fi
+     pr_bold " KEMs offered                 "
+     if [[ -n "$kems_offered" ]]; then
+          out_row_aligned_max_width_by_entry "$kems_offered" "                              " $TERM_WIDTH pr_kem_param_set_quality
+          outln
+          fileout "${jsonID}_KEMs" "OK" "$kems_offered"
+     else
+          prln_svrty_medium "None, no PQ safe key exchange"
+          fileout "${jsonID}_KEMs" "MEDIUM" "No KEMs offered, no PQ safe key exchange"
+     fi
+     pr_bold " Elliptic curves offered:     "
+     if [[ -n "$curves_offered" ]]; then
+          out_row_aligned_max_width_by_entry "$curves_offered" "                              " $TERM_WIDTH pr_ecdh_curve_quality
+          # severity ratings based on quality specified by
+          # pr_ecdh_quality() for shortest curve offered.
+          if [[ "$low" -le 163 ]]; then
+               fileout "${jsonID}_ECDHE_curves" "MEDIUM" "$curves_offered"
+          elif [[ "$low" -le 193 ]]; then
+               fileout "${jsonID}_ECDHE_curves" "LOW" "$curves_offered"
+          elif [[ "$low" -le 224 ]]; then
+               fileout "${jsonID}_ECDHE_curves" "INFO" "$curves_offered"
+          else
+               fileout "${jsonID}_ECDHE_curves" "OK" "$curves_offered"
+          fi
+     else
+          pr_svrty_medium "None"
+          fileout "${jsonID}_ECDHE_curves" "MEDIUM" "$curves_offered"
+     fi
+     outln
      CURVES_OFFERED="$curves_offered"
      CURVES_OFFERED=$(strip_trailing_space "$CURVES_OFFERED")
      # Keep it "on file" for debugging purposes
