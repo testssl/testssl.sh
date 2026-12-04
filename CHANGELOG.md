@@ -4,9 +4,11 @@
 ### Security fixes in 3.2
 
 * (3.2.4): HTML-escape URLs in the HTML report to prevent stored XSS from a server-controlled "Location:" header (#3090)
+* (3.2.5): Potential security fix: Validate user controlled variables like $NODE, $PROXY, $XMPP_HOST, $PORT thoroughly
 
 ### Features implemented / improvements in 3.2
 
+* Always display what KEMs and EC are offered, also when there are none
 * Detect short-lived certificates (validity period <= `DAYS_VALID_SHORTLIVED`, default 10 days) and no longer flag them red merely for their short lifespan; warn only when less than 24h is left (#3097)
 * Rating (SSL Labs), as of 3.2.2 version 2009r
 * Extend Server (cipher) preference: always now in wide mode instead of running all ciphers in the end (per default)
@@ -75,6 +77,7 @@
 * Updated client handshakes as new browsers and OpenSSL 3.5.x show KEMs
 * Start using client handshakes include ja3/ja4 so that similar handshakes will be recognized
 * Provide an FAQ
+
 
 ### Features implemented / improvements in 3.0
 
