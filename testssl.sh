@@ -1330,6 +1330,11 @@ fileout_json_print_parameter() {
           if [[ "$value" =~ [[:cntrl:]] ]]; then
                value="$(sanitize_fileout "$value")"
           fi
+          # pem_to_one_line() joins PEM lines with "\\n" for printf %b (CSV). Turn that back into a LF here,
+          # so that it's written as \n below instead of being escaped twice (cert, intermediate_cert)
+          if [[ "$value" == "-----BEGIN "* ]]; then
+               value="${value//\\\\n/$'\n'}"
+          fi
           # The value is data received, not a printf format: escape backslash,
           # double quote and the LF which sanitize_fileout keeps (see #2330),
           # then write it with %s so \0NN, \xNN, \c or \t are not interpreted.
