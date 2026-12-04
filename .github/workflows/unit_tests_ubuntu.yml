@@ -70,4 +70,4 @@ jobs:
 
       - name: run it
         run: |
-          prove -v t 2>&1
+          prove -j8 --timer -v t 2>&1
