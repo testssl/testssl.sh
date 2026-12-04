@@ -21,6 +21,7 @@
 * Detect short-lived certificates (validity period <= `DAYS_VALID_SHORTLIVED`, default 10 days) and no longer flag them red merely for their short lifespan; warn only when less than 24h is left (#3097)
 * General support for OpenSSL 4
 * Support using LibreSSL 4.3.0 for X25519MLKEM768
+* Always display what KEMs and EC are offered, also when there are none
 * Check for SLH-DSA signatures (draft-reddy-tls-slhdsa)
 * Check for two KEMs in draft-rosomakho-tls-ecdhe-mlkem512 (SecP256r1MLKEM512, MLKEM512X25519)
 * Check for MLKEM1024X448 (draft-preussmattsson-tls-mlkem1024-x448)
