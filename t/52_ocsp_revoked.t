@@ -9,14 +9,16 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use Data::Dumper;
 use Text::Diff;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 my $prg="./testssl.sh";
-my $csv="tmp.csv";
+my $csv="$report_dir/tmp.csv";
 my $cat_csv="";
-my $check2run="-q -S --color 0 --phone-out --ip=one --severity CRITICAL --csvfile $csv";
+my $check2run="-q -S --color 0 --phone-out --ip=one --severity CRITICAL --csvfile \"$csv\"";
 my $uri="revoked.badssl.com";
 my @args="";
 
@@ -30,7 +32,7 @@ printf "\n%s\n", "Unit test for certificate revocation against \"$uri\"";
 @args="$prg $check2run $uri >/dev/null";
 system("@args") == 0
      or die ("FAILED: \"@args\" ");
-$cat_csv=`cat $csv`;
+$cat_csv=`cat "$csv"`;
 
 # Is the certificate revoked? (formerly: OCSP, now: CRL)
 like($cat_csv, qr/"cert_crlRevoked".*"CRITICAL","revoked"/,"The certificate should be revoked");
@@ -41,7 +43,7 @@ $uri="cloudflare.com";
 @args="$prg $check2run $uri >/dev/null";
 system("@args") == 0
      or die ("FAILED: \"@args\" ");
-$cat_csv=`cat $csv`;
+$cat_csv=`cat "$csv"`;
 
 # this should not be revoked --> no such line
 unlike($cat_csv, qr/cert_ocspRevoked/,"There should be no certificate revocation entry");
