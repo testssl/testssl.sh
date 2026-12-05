@@ -8422,7 +8422,8 @@ extract_new_tls_extensions() {
      tls_extensions=$(grep -a 'TLS server extension ' "$1" | \
           sed -e 's/TLS server extension //g' -e 's/\" (id=/\/#/g' \
               -e 's/,.*$/,/g' -e 's/),$/\"/g' \
-              -e 's/elliptic curves\/#10/supported_groups\/#10/g')
+              -e 's/elliptic curves\/#10/supported_groups\/#10/g' \
+              -e 's/extended master secret\/#23/extended main secret\/#23/g')
      tls_extensions=$(echo $tls_extensions)       # into one line
 
      if [[ -n "$tls_extensions" ]]; then
@@ -8468,7 +8469,7 @@ determine_tls_extensions() {
           # 04 truncated_hmac, RFC 6066
           # signed_certificate_timestamp, RFC 6962
           # encrypt_then_mac, RFC 7366
-          # extended_master_secret, RFC 7627
+          # extended_main_secret, RFC 7627
           tls_extensions="00,01,00,01,02, 00,02,00,00, 00,04,00,00, 00,12,00,00, 00,16,00,00, 00,17,00,00"
           if [[ -z $STARTTLS ]]; then
                for alpn_proto in $ALPN_PROTOs; do
@@ -11014,29 +11015,29 @@ run_server_defaults() {
           outln "$tls_extensions"
      fi
 
-     # We want to check whether the (for <=TLS 1.2) mandatory "extended master secret" extension is supported by
+     # We want to check whether the (for <=TLS 1.2) mandatory "extended main secret" extension is supported by
      # the server. Otherwise it would violate RFC 9325 https://www.rfc-editor.org/rfc/rfc9325#section-3.5. Also:
-     # "If a server implementing this document receives the "extended_master_secret" extension, it MUST
+     # "If a server implementing this document receives the "extended_main_secret" extension, it MUST
      # include the extension in its ServerHello message". (https://www.rfc-editor.org/rfc/rfc7627.html#section-5.2).
 
      jsonID="TLS_misses_extension_23"
      if [[ $tls_extensions =~ \#23 ]]; then
           if "$TLS13_ONLY"; then
                # this shouldn't happen
-               fileout "$jsonID" "LOW" "Misconfiguration: Extended master secret extension detected for TLS 1.3-only"
-               debugme outln "${spaces}Misconfiguration: Extended master secret extension detected for TLS 1.3-only"
+               fileout "$jsonID" "LOW" "Misconfiguration: Extended main secret extension detected for TLS 1.3-only"
+               debugme outln "${spaces}Misconfiguration: Extended main secret extension detected for TLS 1.3-only"
           else
                if grep -qE 'Protocol.*(TLSv1.)' $TEMPDIR/$NODEIP.parse_tls_serverhello.txt ; then
-                    fileout "$jsonID" "INFO" "Extended master secret extension detected"
-                    debugme outln "${spaces}Extended master secret extension detected"
+                    fileout "$jsonID" "INFO" "Extended main secret extension detected"
+                    debugme outln "${spaces}Extended main secret extension detected"
                fi
                # We don't worry about SSL3.0 here. It should have been tested before withg testssl.sh --
                #  though it's mentioned in https://www.rfc-editor.org/rfc/rfc7627.html#section-6.4
           fi
      elif ! "$TLS13_ONLY"; then
           out "$spaces"
-          prln_svrty_medium "No extended master secret extension, violates RFC 7627/9325 & may cause connection problems"
-          fileout "$jsonID" "MEDIUM" "No extended master secret extension, violates RFC 7627/9325 & may cause connection problems"
+          prln_svrty_medium "No extended main secret extension, violates RFC 7627/9325 & may cause connection problems"
+          fileout "$jsonID" "MEDIUM" "No extended main secret extension, violates RFC 7627/9325 & may cause connection problems"
      fi
 
      pr_bold " Session Ticket RFC 5077 hint "
@@ -13691,12 +13692,12 @@ derive-handshake-traffic-keys() {
 
 #arg1: TLS cipher
 #arg2: handshake secret
-derive-master-secret() {
+derive-main-secret() {
      local cipher="$1"
      local handshake_secret="$2"
      local -i retcode
      local hash_fn
-     local derived_secret zeros master_secret
+     local derived_secret zeros main_secret
 
      if [[ "$cipher" == *SHA256 ]]; then
           hash_fn="-sha256"
@@ -13718,19 +13719,19 @@ derive-master-secret() {
      else
           derived_secret="$(derive-secret "$hash_fn" "$handshake_secret" "64657269766564" "")"
      fi
-     master_secret="$(hmac "$hash_fn" "$derived_secret" "$zeros")"
+     main_secret="$(hmac "$hash_fn" "$derived_secret" "$zeros")"
      [[ $? -ne 0 ]] && return 7
 
-     tm_out "$master_secret"
+     tm_out "$main_secret"
      return 0
 }
 
 # arg1: TLS cipher
-# arg2: master secret
+# arg2: main secret
 # arg3: transcript
 # arg4: "client" or "server"
 derive-application-traffic-keys() {
-     local cipher="$1" master_secret="$2" transcript="$3"
+     local cipher="$1" main_secret="$2" transcript="$3"
      local sender="$4"
      local hash_fn
      local -i key_len iv_len
@@ -13766,7 +13767,7 @@ derive-application-traffic-keys() {
           # "632061702074726166666963" = "c hs traffic"
           label="632061702074726166666963"
      fi
-     application_traffic_secret_0="$(derive-secret "$hash_fn" "$master_secret" "$label" "$transcript")"
+     application_traffic_secret_0="$(derive-secret "$hash_fn" "$main_secret" "$label" "$transcript")"
      [[ $? -ne 0 ]] && return 7
 
      # "6b6579" = "key"
@@ -15111,6 +15112,7 @@ tls_alert() {
           72) tls_alert_text="bad certificate hash value" ;;
           73) tls_alert_text="unknown psk identity" ;;
           74) tls_alert_text="certificate required" ;;
+          75) tls_alert_text="general error" ;;
           78) tls_alert_text="no application protocol" ;;
            *) tls_alert_text="$(hex2dec "$1")";;
      esac
@@ -15645,7 +15647,7 @@ parse_tls_serverhello() {
                     0014) tls_extensions+="TLS server extension \"server certificate type\" (id=20), len=$extension_len\n" ;;
                     0015) tls_extensions+="TLS server extension \"TLS padding\" (id=21), len=$extension_len\n" ;;
                     0016) tls_extensions+="TLS server extension \"encrypt-then-mac\" (id=22), len=$extension_len\n" ;;
-                    0017) tls_extensions+="TLS server extension \"extended master secret\" (id=23), len=$extension_len\n" ;;
+                    0017) tls_extensions+="TLS server extension \"extended main secret\" (id=23), len=$extension_len\n" ;;
                     0018) tls_extensions+="TLS server extension \"token binding\" (id=24), len=$extension_len\n" ;;
                     0019) tls_extensions+="TLS server extension \"cached info\" (id=25), len=$extension_len\n" ;;
                     0023) tls_extensions+="TLS server extension \"session ticket\" (id=35), len=$extension_len\n" ;;
@@ -17438,7 +17440,7 @@ tls_sockets() {
      local cipher="" tls_version handshake_secret="" res
      local initial_msg_transcript msg_transcript finished_msg aad="" data="" plaintext
      local handshake_traffic_keys key iv finished_key
-     local master_secret master_traffic_keys
+     local main_secret main_traffic_keys
 
      APP_TRAF_KEY_INFO=""
      [[ "$5" == true ]] && offer_compression=true
@@ -17546,11 +17548,11 @@ tls_sockets() {
                               [[ "${tls_version:0:2}" == 7F ]] && [[ 0x${tls_version:2:2} -lt 25 ]] && include_headers=false
 
                               # Compute application traffic keys and IVs.
-                              master_secret="$(derive-master-secret "$cipher" "$handshake_secret")"
-                              master_traffic_keys="$(derive-application-traffic-keys "$cipher" "$master_secret" "$msg_transcript" client)"
-                              APP_TRAF_KEY_INFO="$master_traffic_keys 0"
-                              master_traffic_keys="$(derive-application-traffic-keys "$cipher" "$master_secret" "$msg_transcript" server)"
-                              read -r key iv finished_key <<< "$master_traffic_keys"
+                              main_secret="$(derive-main-secret "$cipher" "$handshake_secret")"
+                              main_traffic_keys="$(derive-application-traffic-keys "$cipher" "$main_secret" "$msg_transcript" client)"
+                              APP_TRAF_KEY_INFO="$main_traffic_keys 0"
+                              main_traffic_keys="$(derive-application-traffic-keys "$cipher" "$main_secret" "$msg_transcript" server)"
+                              read -r key iv finished_key <<< "$main_traffic_keys"
                               while true; do
                                    len=${#post_finished_msg}
                                    [[ $len -ge 10 ]] || break
@@ -17570,7 +17572,7 @@ tls_sockets() {
                                    post_finished_msg="${post_finished_msg:$((msg_len+10))}"
                                    seq_num+=1
                               done
-                              APP_TRAF_KEY_INFO="$tls_version $cipher $master_traffic_keys $seq_num $APP_TRAF_KEY_INFO"
+                              APP_TRAF_KEY_INFO="$tls_version $cipher $main_traffic_keys $seq_num $APP_TRAF_KEY_INFO"
                          fi
                          tls_hello_ascii="$(toupper "$tls_hello_ascii")"
                     fi
@@ -17657,11 +17659,11 @@ tls_sockets() {
 
                if [[ -z "$APP_TRAF_KEY_INFO" ]]; then
                     # Compute application traffic keys and IVs.
-                    master_secret="$(derive-master-secret "$cipher" "$handshake_secret")"
-                    master_traffic_keys="$(derive-application-traffic-keys "$cipher" "$master_secret" "$msg_transcript" server)"
-                    APP_TRAF_KEY_INFO="$tls_version $cipher $master_traffic_keys 0 "
-                    master_traffic_keys="$(derive-application-traffic-keys "$cipher" "$master_secret" "$msg_transcript" client)"
-                    APP_TRAF_KEY_INFO+="$master_traffic_keys 0"
+                    main_secret="$(derive-main-secret "$cipher" "$handshake_secret")"
+                    main_traffic_keys="$(derive-application-traffic-keys "$cipher" "$main_secret" "$msg_transcript" server)"
+                    APP_TRAF_KEY_INFO="$tls_version $cipher $main_traffic_keys 0 "
+                    main_traffic_keys="$(derive-application-traffic-keys "$cipher" "$main_secret" "$msg_transcript" client)"
+                    APP_TRAF_KEY_INFO+="$main_traffic_keys 0"
                fi
 
                # Some servers send new session tickets as soon as the handshake is complete.
@@ -20296,9 +20298,9 @@ run_winshock() {
      # Our standard: https://www.iana.org/assignments/tls-extensiontype-values/tls-extensiontype-values.xhtml
 
      # According to Wikipedia above these are the ones which can be detected unders version of  Windows
-     # Secure Renegotiation, Server Name Indication, Certificate Status Request, Supplemental Data, Extended Master Secret, ALPN
-     # supplemental_data(23) (RFC 4680) seems to have been overwritten by extended master secret(23) RFC 7627
-     # local -a allowed_tls_ext=("server name" "status_request" "extended master secret" "application layer protocol negotiation")
+     # Secure Renegotiation, Server Name Indication, Certificate Status Request, Supplemental Data, Extended Main Secret, ALPN
+     # supplemental_data(23) (RFC 4680) seems to have been overwritten by extended main secret(23) RFC 7627
+     # local -a allowed_tls_ext=("server name" "status_request" "extended main secret" "application layer protocol negotiation")
      # Instead we rather focus on the ones which according to that source weren't available
      # Encrypt-then-MAC, Maximum Fragment Length,  Keying Material Exporter, TLS Fallback SCSV, ClientHello Padding
      # Padding is client side. Don't know what they mean by the fallback SCSV. That is not an extension
@@ -21277,8 +21279,8 @@ run_robot() {
           for (( testnum=0; testnum < 5; testnum++ )); do
                tls_sockets "$tls_hexcode" "$cipherlist, 00,ff" "all" "" "" "false"
 
-               # Create the padded premaster secret to encrypt. The padding should be
-               # of the form "00 02 <random> 00 <TLS version> <premaster secret>."
+               # Create the padded preliminary secret to encrypt. The padding should be
+               # of the form "00 02 <random> 00 <TLS version> <preliminary secret>."
                # However, for each test except testnum=0 the padding will be
                # made incorrect in some way, as specified below.
 
@@ -21309,7 +21311,7 @@ run_robot() {
                     4) padded_pms="0002${rnd_pad}000202${rnd_pms}" ;;
                esac
 
-               # Encrypt the padded premaster secret using the server's public key.
+               # Encrypt the padded preliminary secret using the server's public key.
                encrypted_pms="$(hex2binary "$padded_pms" | \
                     $OPENSSL pkeyutl -encrypt -certin -inkey $HOSTCERT -pkeyopt rsa_padding_mode:none 2>/dev/null | \
                     hexdump -v -e '16/1 "%02x"')"
