@@ -91,7 +91,7 @@ $uri="mail.tigertech.net:4190";
 printf "\n%s\n", "STARTTLS MANAGE(SIEVE) unit tests via sockets --> $uri ...";
 $socket_out = `$prg $check2run -t sieve $uri 2>&1`;
 # $socket_json = json('tmp.json');
-check_no_match($openssl_out, $openssl_regex_bl, "");
+check_no_match($socket_out, $socket_regex_bl, "");
 $tests++;
 
 #5
@@ -100,7 +100,7 @@ $uri="jabber.org:5222";
 printf "\n%s\n", "STARTTLS XMPP unit tests via sockets --> $uri ...";
 $socket_out = `$prg $check2run -t xmpp $uri 2>&1`;
 # $socket_json = json('tmp.json');
-check_no_match($openssl_out, $openssl_regex_bl, "");
+check_no_match($socket_out, $socket_regex_bl, "");
 $tests++;
 
 # commented out, bc of travis' limits
