@@ -3,10 +3,12 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use Data::Dumper;
 use JSON;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 
 
 
@@ -28,7 +30,7 @@ STDOUT->autoflush(1);
 die "Unable to open $prg" unless -f $prg;
 
 # Provide proper start conditions
-$json_file="tmp.json";
+$json_file="$report_dir/tmp.json";
 unlink $json_file;
 
 # Title
@@ -36,7 +38,7 @@ printf "\n%s\n", "Doing severity level checks";
 
 #1
 pass(" .. running testssl.sh against $uri to create a JSON report with severity level >= LOW (may take 2~3 minutes)"); $tests++;
-$out = `$prg $check2run --jsonfile $json_file $uri`;
+$out = `$prg $check2run --jsonfile "$json_file" $uri`;
 $json = json($json_file);
 unlink $json_file;
 $found = 0;
@@ -51,7 +53,7 @@ is($found,0,"We should not have any finding with INFO level"); $tests++;
 
 #2
 pass(" .. running testssl.sh against $uri to create a JSON-PRETTY report with severity level >= LOW (may take 2~3 minutes)"); $tests++;
-$out = `$prg $check2run --jsonfile-pretty $json_file $uri`;
+$out = `$prg $check2run --jsonfile-pretty "$json_file" $uri`;
 $json_pretty = json($json_file);
 unlink $json_file;
 $found = 0;
@@ -69,9 +71,11 @@ printf "\n\n";
 
 sub json {
     my $file = shift;
-    $file = `cat $file`;
-    unlink $file;
-    return from_json($file);
+    open my $fh, "<", $file or die "Unable to open $file: $!";
+    local $/;
+    my $content = <$fh>;
+    close $fh;
+    return from_json($content);
 }
 
 
