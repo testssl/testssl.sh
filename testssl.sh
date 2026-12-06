@@ -11779,6 +11779,10 @@ run_fs() {
           out_row_aligned_max_width_by_entry "$kems_offered" "                              " $TERM_WIDTH pr_kem_param_set_quality
           outln
           fileout "${jsonID}_KEMs" "OK" "$kems_offered"
+     elif ! "$using_sockets" && [[ ! "$OSSL_SUPPORTED_CURVES" =~ MLKEM|Kyber ]]; then
+          # Native probing cannot exclude server KEM support if the local TLS library offers none.
+          prln_warning "Unknown (local OpenSSL cannot test KEM groups in native mode)"
+          fileout "${jsonID}_KEMs" "INFO" "Unknown (local OpenSSL cannot test KEM groups in native mode)"
      else
           prln_svrty_medium "None, no PQ safe key exchange"
           fileout "${jsonID}_KEMs" "MEDIUM" "No KEMs offered, no PQ safe key exchange"
