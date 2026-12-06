@@ -331,7 +331,7 @@ CLIENT_PROB_NO=1
 
 GOOD_CA_BUNDLE=""                       # A bundle of CA certificates that can be used to validate the server's certificate
 CERTIFICATE_LIST_ORDERING_PROBLEM=false # Set to true if server sends a certificate list that contains a certificate
-                                        # that does not certify the one immediately preceding it. (See RFC 8446, Section 4.4.2)
+                                        # that does not certify the one immediately preceding it. (See RFC 9846, Section 4.5.1)
 STAPLED_OCSP_RESPONSE=""
 HAS_DNS_SANS=false                      # Whether the certificate includes a subjectAltName extension with a DNS name or an application-specific identifier type.
 HAS_DH_BITS=${HAS_DH_BITS:-false}       # These are variables which are set by find_openssl_binary()
@@ -481,8 +481,8 @@ declare TLS_CIPHER_EXPORT=()
 declare TLS_CIPHER_OSSL_SUPPORTED=()
 declare TLS13_OSSL_CIPHERS="TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_CCM_SHA256:TLS_AES_128_CCM_8_SHA256:TLS_SHA256_SHA256:TLS_SHA384_SHA384:TLS_SM4_GCM_SM3:TLS_SM4_CCM_SM3"
 
-# Regular expression that matches all TLS 1.3 ciphers (see RFC 8446, RFC 8998,
-# RFC 9150, RFC 9367, and draft-irtf-cfrg-aegis-aead-08).
+# Regular expression that matches all TLS 1.3 ciphers (see RFC 8998, RFC 9150,
+# RFC 9367, RFC 9846, and draft-irtf-cfrg-aegis-aead-08).
 # Note that strip_inconsistent_ciphers() also needs to be updated whenever a new
 # TLS 1.3-only cipher suite is added.
 declare TLS13_CIPHERS_REGEX="13,0[1-7]|00,[cC][67]|[cC]0,[bB][45]|[cC]1,0[3-6]"
@@ -6297,7 +6297,7 @@ run_protocols() {
                else
                     # If TLS 1.3 is offered, then its support was detected
                     # by determine_optimal_sockets_params().
-                    if [[ $(has_server_protocol tls1_3_rfc8446) -eq 0 ]]; then
+                    if [[ $(has_server_protocol tls1_3_rfc9846) -eq 0 ]]; then
                          drafts_offered+=" 0304 "
                     else
                          for i in 1C 1B 1A 19 18 17 16 15 14 13 12; do
@@ -8611,7 +8611,7 @@ extract_certificates() {
                issuerDN="${issuerDN:8}"
                previssuerDN="$issuerDN"
                # The second certificate (level1.crt) SHOULD be issued to the CA
-               # that issued the server's certificate. But, according to RFC 8446
+               # that issued the server's certificate. But, according to RFC 9846
                # clients SHOULD be prepared to handle cases in which the server
                # does not order the certificates correctly.
                for (( i=1; i < nrsaved; i++ )); do
@@ -11128,9 +11128,9 @@ run_server_defaults() {
      else
           sub_early_data
           case $? in
-               0) out "offered, potentially " ; pr_svrty_high "NOT ok"; outln " (check context, see e.g. RFC 8446 E.5)"
+               0) out "offered, potentially " ; pr_svrty_high "NOT ok"; outln " (check context, see e.g. RFC 9846 F.5)"
                   fileout "$jsonID" "HIGH" "supported"
-                  # https://www.rfc-editor.org/rfc/rfc8446#appendix-E.5
+                  # https://www.rfc-editor.org/info/rfc9846/#appendix-F.5
                   ;;
                1) prln_svrty_good "no early data offered"
                   fileout "$jsonID" "OK" "No early data"
@@ -11203,7 +11203,7 @@ run_server_defaults() {
                sni="$SNI" ; SNI=""
                mv $HOSTCERT $HOSTCERT.save
                # Send same list of cipher suites as OpenSSL 1.1.1 sends (but with
-               # all 5 TLSv1.3 ciphers from RFC 8446 offered.
+               # all 5 TLSv1.3 ciphers from RFC 9846 offered.
                tls_sockets "04" \
                            "c0,2c, c0,30, 00,9f, cc,a9, cc,a8, cc,aa, c0,2b, c0,2f,
                             00,9e, c0,24, c0,28, 00,6b, c0,23, c0,27, 00,67, c0,0a,
@@ -11287,7 +11287,7 @@ run_fs() {
      local -a curves_ossl=("sect163k1" "sect163r1" "sect163r2" "sect193r1" "sect193r2" "sect233k1" "sect233r1" "sect239k1" "sect283k1" "sect283r1" "sect409k1" "sect409r1" "sect571k1" "sect571r1" "secp160k1" "secp160r1" "secp160r2" "secp192k1" "prime192v1" "secp224k1" "secp224r1" "secp256k1" "prime256v1" "secp384r1" "secp521r1" "brainpoolP256r1" "brainpoolP384r1" "brainpoolP512r1" "X25519" "X448" "brainpoolP256r1tls13" "brainpoolP384r1tls13" "brainpoolP512r1tls13" "curveSM2" "MLKEM512" "MLKEM768" "MLKEM1024" "SecP256r1MLKEM512" "MLKEM512X25519" "SecP256r1MLKEM768" "X25519MLKEM768" "SecP384r1MLKEM1024" "curveSM2MLKEM768" "MLKEM1024X448" "X25519Kyber768Draft00")
      local -a curves_ossl_output=("K-163" "sect163r1" "B-163" "sect193r1" "sect193r2" "K-233" "B-233" "sect239k1" "K-283" "B-283" "K-409" "B-409" "K-571" "B-571" "secp160k1" "secp160r1" "secp160r2" "secp192k1" "P-192" "secp224k1" "P-224" "secp256k1" "P-256" "P-384" "P-521" "brainpoolP256r1" "brainpoolP384r1" "brainpoolP512r1" "X25519" "X448" "brainpoolP256r1tls13" "brainpoolP384r1tls13" "brainpoolP512r1tls13" "curveSM2" "MLKEM512" "MLKEM768" "MLKEM1024" "SecP256r1MLKEM512" "MLKEM512X25519" "SecP256r1MLKEM768" "X25519MLKEM768" "SecP384r1MLKEM1024" "curveSM2MLKEM768" "MLKEM1024X448" "X25519Kyber768Draft00")
      local -ai curves_bits=(163 162 163 193 193 232 233 238 281 282 407 409 570 570 161 161 161 192 192 225 224 256 256 384 521 256 384 512 253 448 256 384 512 256 128 192 256 128 128 192 192 256 192 256 128)
-     # Many curves have been deprecated, and RFC 8446, Appendix B.3.1.4, states
+     # Many curves have been deprecated, and RFC 9846, Appendix B.3.1.4, states
      # that these curves MUST NOT be offered in a TLS 1.3 ClientHello.
      local -a curves_deprecated=("true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "true" "false" "false" "false" "true" "true" "true" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false" "false")
      local -a ffdhe_groups_hex=("01,00" "01,01" "01,02" "01,03" "01,04")
@@ -13388,7 +13388,7 @@ hkdf-expand() {
 # arg3: label
 # arg4: context
 # arg5: length
-# See RFC 8446, Section 7.1
+# See RFC 9846, Section 7.1
 hkdf-expand-label() {
      local hash_fn="$1"
      local secret="$2" label="$3"
@@ -13420,7 +13420,7 @@ hkdf-expand-label() {
 # arg2: secret
 # arg3: label
 # arg4: ASCII-HEX of messages
-# See RFC 8446, Section 7.1
+# See RFC 9846, Section 7.1
 derive-secret() {
      local hash_fn="$1"
      local secret="$2" label="$3" messages="$4"
@@ -13443,7 +13443,7 @@ derive-secret() {
 # arg2: secret
 # arg3: purpose ("key" or "iv")
 # arg4: length of the key
-# See RFC 8446, Section 7.3
+# See RFC 9846, Section 7.3
 derive-traffic-key() {
      local hash_fn="$1"
      local secret="$2" purpose="$3"
@@ -16881,7 +16881,7 @@ prepare_tls_clienthello() {
                08,04, 08,05, 08,06, 08,07, 08,08, 08,09, 08,0a, 08,0b"
           else
                extension_signature_algorithms="
-               00, 0d,                    # Type: signature_algorithms , see RFC 8446
+               00, 0d,                    # Type: signature_algorithms , see RFC 9846
                00, 48, 00, 46,            # lengths
                04,03, 05,03, 06,03, 08,04, 08,05, 08,06, 04,01, 05,01,
                06,01, 08,09, 08,0a, 08,0b, 08,07, 08,08, 02,01, 02,03,
@@ -16917,7 +16917,7 @@ prepare_tls_clienthello() {
                     # The response does not need to be decrypted, so groups may be included
                     # regardless of whether testssl.sh can decrypt the response.
                     extension_supported_groups="
-                    00,0a,                      # Type: Supported Groups, see RFC 8446
+                    00,0a,                      # Type: Supported Groups, see RFC 9846
                     00,2e, 00,2c,               # lengths
                     00,1d, 00,17, 00,1e, 00,18, 00,19, 00,1f, 00,20, 00,21,
                     01,00, 01,01, 02,00, 02,01, 02,02, 11,e9, 11,ea, 11,eb,
@@ -24002,7 +24002,7 @@ determine_optimal_sockets_params() {
           if [[ "${TLS_SERVER_HELLO:8:3}" == 7F1 ]]; then
                add_proto_offered tls1_3_draft$(hex2dec "${TLS_SERVER_HELLO:10:2}") yes
           elif [[ "$TLS_SERVER_HELLO" =~ 002B00020304 ]]; then
-               add_proto_offered tls1_3_rfc8446 yes
+               add_proto_offered tls1_3_rfc9846 yes
           elif [[ "$TLS_SERVER_HELLO" =~ 002B00027F1[2-9A-C] ]]; then
                add_proto_offered tls1_3_draft$(hex2dec "${BASH_REMATCH:10:2}") yes
           fi
