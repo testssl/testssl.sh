@@ -3,7 +3,7 @@
 # see #807 and #806 (especially
 # https://github.com/testssl/testssl.sh/issues/806#issuecomment-318686374)
 
-# 9 ciphers defined for TLS 1.3 in RFCs 8446, 8998, and 9150
+# 9 ciphers defined for TLS 1.3 in RFCs  8998, 9150, and 9846
 readonly TLS13_CIPHER="
 13,01, 13,02, 13,03, 13,04, 13,05, 00,c6, 00,c7, c0,b4, c0,b5"
 
