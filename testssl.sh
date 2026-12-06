@@ -7181,7 +7181,7 @@ read_sigalg_from_file() {
           2.16.840.1.101.3.4.3.22) tm_out "SLH-DSA-SHA2-192s" ;;
           2.16.840.1.101.3.4.3.23) tm_out "SLH-DSA-SHA2-192f" ;;
           2.16.840.1.101.3.4.3.24) tm_out "SLH-DSA-SHA2-256s" ;;
-          2.16.840.1.101.3.4.3.25) tm_out "SLH-DSA-SHAKE-256f" ;;
+          2.16.840.1.101.3.4.3.25) tm_out "SLH-DSA-SHA2-256f" ;;
           2.16.840.1.101.3.4.3.26) tm_out "SLH-DSA-SHAKE-128s" ;;
           2.16.840.1.101.3.4.3.27) tm_out "SLH-DSA-SHAKE-128f" ;;
           2.16.840.1.101.3.4.3.28) tm_out "SLH-DSA-SHAKE-192s" ;;
@@ -9647,7 +9647,7 @@ certificate_info() {
           2.16.840.1.101.3.4.3.22) cert_sig_algo="SLH-DSA-SHA2-192s" ;;
           2.16.840.1.101.3.4.3.23) cert_sig_algo="SLH-DSA-SHA2-192f" ;;
           2.16.840.1.101.3.4.3.24) cert_sig_algo="SLH-DSA-SHA2-256s" ;;
-          2.16.840.1.101.3.4.3.25) cert_sig_algo="SLH-DSA-SHAKE-256f" ;;
+          2.16.840.1.101.3.4.3.25) cert_sig_algo="SLH-DSA-SHA2-256f" ;;
           2.16.840.1.101.3.4.3.26) cert_sig_algo="SLH-DSA-SHAKE-128s" ;;
           2.16.840.1.101.3.4.3.27) cert_sig_algo="SLH-DSA-SHAKE-128f" ;;
           2.16.840.1.101.3.4.3.28) cert_sig_algo="SLH-DSA-SHAKE-192s" ;;
@@ -9668,7 +9668,7 @@ certificate_info() {
           2.16.840.1.101.3.4.3.22|SLH-DSA-SHA2-192s) cert_key_algo="SLH-DSA-SHA2-192s"; cert_keysize=48 ;;
           2.16.840.1.101.3.4.3.23|SLH-DSA-SHA2-192f) cert_key_algo="SLH-DSA-SHA2-192f"; cert_keysize=48 ;;
           2.16.840.1.101.3.4.3.24|SLH-DSA-SHA2-256s) cert_key_algo="SLH-DSA-SHA2-256s"; cert_keysize=64 ;;
-          2.16.840.1.101.3.4.3.25|SLH-DSA-SHA2-256f) cert_key_algo="SLH-DSA-SHAKE-256f"; cert_keysize=64 ;;
+          2.16.840.1.101.3.4.3.25|SLH-DSA-SHA2-256f) cert_key_algo="SLH-DSA-SHA2-256f"; cert_keysize=64 ;;
           2.16.840.1.101.3.4.3.26|SLH-DSA-SHAKE-128s) cert_key_algo="SLH-DSA-SHAKE-128s"; cert_keysize=32 ;;
           2.16.840.1.101.3.4.3.27|SLH-DSA-SHAKE-128f) cert_key_algo="SLH-DSA-SHAKE-128f"; cert_keysize=32 ;;
           2.16.840.1.101.3.4.3.28|SLH-DSA-SHAKE-192s) cert_key_algo="SLH-DSA-SHAKE-192s"; cert_keysize=48 ;;
