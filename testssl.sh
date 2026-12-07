@@ -1817,7 +1817,8 @@ out_row_aligned_max_width_by_entry() {
      local resp entry prev_entry=" "
 
      resp="$(out_row_aligned_max_width "$text" "$spaces" "$max_width")"
-     while read -d " " entry; do
+     # The last entry may not be followed by a space (e.g. if it ends exactly at $max_width)
+     while read -d " " entry || [[ -n "$entry" ]]; do
           if [[ -n "$entry" ]]; then
                $print_function "$entry"
           elif [[ -n "$prev_entry" ]]; then
