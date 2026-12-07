@@ -1755,6 +1755,8 @@ out_row_aligned_max_width() {
                     line="${text#* }"
                     i=$len-${#line}
                     [[ $i -eq 0 ]] && i=$len
+                    # Unless it ends the text, $i has to point to the space, as that is skipped below
+                    [[ $i -lt $len ]] && i=$i-1
                fi
           fi
           if ! "$first"; then
