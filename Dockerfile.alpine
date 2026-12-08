@@ -2,7 +2,7 @@
 
 FROM alpine:3.24 AS base-alpine
 RUN <<HEREDOC
-  apk add --no-cache bash procps drill coreutils libidn curl socat openssl xxd
+  apk add --no-cache bash procps bind-tools coreutils libidn curl socat openssl xxd
 
   # Add a non-root user `testssl`, this is roughly equivalent to the `adduser` command:
   # addgroup testssl && adduser -G testssl -g "testssl user" -s /bin/bash -D testssl
