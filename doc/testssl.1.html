@@ -85,8 +85,9 @@
         <li><p>displays a banner (see below), does a DNS lookup also for
         further IP addresses and does for the returned IP address a
         reverse lookup. Also the so called DNS HTTPS record is being
-        queried and displayed (for the first IP only). Last but not
-        least a service check is being done.</p></li>
+        queried and displayed, followed by a DNSSEC validation of the
+        currently tested A / AAAA record. Last but not least a service
+        check is being done.</p></li>
         <li><p>SSL/TLS protocol check plus QUIC and ALPN check</p></li>
         <li><p>standard cipher categories</p></li>
         <li><p>server’s cipher preferences (server order?)</p></li>
@@ -346,6 +347,12 @@
         the target. Also, when testing a modern server, OpenSSL 3.X is
         faster than older OpenSSL versions, or on MacOS 18, as opposed
         to the provided LibreSSL version.</p>
+        <p><code>--delv &lt;path_to_delv&gt;</code> <code>delv</code> is
+        binary from ISC bind and is being used for DNSSEC validation.
+        Unfortunately on MacOS Apple decided to build that without
+        crypto support. This option gives you for these kind of
+        circumstances the possibility to use delv from different path.
+        Normally <code>$PATH</code> is used.</p>
         <h3 id="tuning-options">TUNING OPTIONS</h3>
         <p><code>--bugs</code> does some workarounds for buggy servers
         like padding for old F5 devices. The option is passed as
@@ -419,7 +426,7 @@
         certificates are issued by internal CAs. Alternatively
         ADDTL_CA_FILES is the environment variable for this.</p>
         <p><code>--rating-only</code> makes testssl.sh do the bare
-        minimum to allow rating to succeed. See RATING for more</p>
+        minimum to allow rating to succeed. See RATING for more.</p>
         <h3 id="single-check-options">SINGLE CHECK OPTIONS</h3>
         <p>Any single check switch supplied as an argument prevents
         testssl.sh from doing a default run. It just takes this and if

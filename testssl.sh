@@ -248,8 +248,9 @@ SYSTEM2=""                              # currently only being used for WSL = ba
 PRINTF=""                               # which external printf to use. Empty presets the internal one, see #1130
 CIPHERS_BY_STRENGTH_FILE=""
 TLS_DATA_FILE=""                        # mandatory file for socket-based handshakes
-OPENSSL=""                              # ~/bin/openssl.$(uname).$(uname -m) if you run this from GitHub. Linux otherwise probably /usr/bin/openssl
+OPENSSL=${OPENSSL:""}                   # ~/bin/openssl.$(uname).$(uname -m) if you run this from GitHub. Linux otherwise probably /usr/bin/openssl
 OPENSSL2=${OPENSSL2:-/usr/bin/openssl}  # This will be openssl version >=1.1.1 (auto determined) as opposed to openssl-bad (OPENSSL)
+DELV=""                                 # for MacOS users, so that they can use a different binary than the brain dead one from  MacOS
 HAS2_TLS13=false                        # If we run with supplied binary AND $OPENSSL2 supports TLS 1.3 this will be set to true
 HAS2_CHACHA20=false
 HAS2_AES128_GCM=false
@@ -383,6 +384,7 @@ HAS_ENABLE_PHA=false
 HAS_DIG=false
 HAS_DIG_R=true                          # Variable for "do not read ~/.digrc"
 DIG_R="-r"
+DIG_CD="${DIG_CD:-"+cd"}"               # This is the DNSSEC bypass option, for test servers and maybe more. It's supported since ~2007
 HAS_HOST=false
 HAS_DRILL=false
 HAS_NSLOOKUP=false
@@ -396,7 +398,9 @@ HAS_DRILL_HTTPS=false
 HAS_HOST_HTTPS=false
 HAS_NSLOOKUP_HTTPS=false
 
-HAS_XXD=false
+HAS_XXD=false                           # xxd binary available?
+HAS_DELV=false                          # delv binary available?
+HAS_DELV_NOCRYPTO=false                 # delv binary without crypto support (often: MacOS)
 
 OSSL_CIPHERS_S=""
 PORT=443                                # unless otherwise auto-determined, see below
@@ -959,7 +963,7 @@ is_ipv6addr() {
 
      [[ -z "$1" ]] && return 1
 
-     # Check that $1 contains an IPv4 address and nothing else
+     # Check that $1 contains an IPv6 address and nothing else
      [[ "$1" =~ $ipv6address ]] && [[ "$1" == $BASH_REMATCH ]] && \
           return 0 || \
           return 1
@@ -2609,7 +2613,6 @@ s_client_options() {
           [[ "$1" =~ secp256r1 ]] && options="${options//secp256r1/prime256v1}"
      fi
      tm_out "$options"
-
 }
 
 ###### check code starts here ######
@@ -22110,7 +22113,8 @@ tuning / connect options (most also can be preset via environment variables):
      --bugs                        enables the "-bugs" option of s_client, needed e.g. for some buggy F5s
      --assume-http                 if protocol check fails it assumes HTTP protocol and enforces HTTP checks
      --ssl-native                  use OpenSSL where sockets are normally used. Faster but inaccurate, avoid it if possible
-     --openssl <PATH>              use this openssl binary (default: look in \$PATH, \$RUN_DIR of $PROG_NAME)
+     --openssl <PATH>              use this openssl binary (default: derived from \$PATH, \$RUN_DIR of $PROG_NAME)
+     --delv <PATH>                 use this delv binary (default: derived from \$PATH $PROG_NAME)
      --proxy <host:port|auto>      (experimental) proxy connects via <host:port>, auto: values from \$env (\$http(s)_proxy)
      -4                            Scan IPv4 only
      -6                            Scan IPv6 only. Works only with supporting OpenSSL version and IPv6 connectivity
@@ -22272,6 +22276,9 @@ HAS_DIG: $HAS_DIG
 HAS_HOST: $HAS_HOST
 HAS_DRILL: $HAS_DRILL
 HAS_NSLOOKUP: $HAS_NSLOOKUP
+DELV=$DELV
+HAS_DELV: $HAS_DELV
+HAS_DELV_NOCRYPTO: $HAS_DELV_NOCRYPTO
 HAS_IDN: $HAS_IDN
 HAS_IDN2: $HAS_IDN2
 HAS_AVAHIRESOLVE: $HAS_AVAHIRESOLVE
@@ -22864,10 +22871,10 @@ check_resolver_bins() {
 
      # Pre-checking the following for HTTPS RR, see get_https_rrecord()
      if "$HAS_DIG"; then
-          str=$(dig $DIG_R +short $testhost HTTPS)
+          str=$(dig "$DIG_R" +short $testhost HTTPS)
           if [[ -z "$str" ]] && [[ ! "$str" =~ 127.0.0.1 ]] && \
                # MacOS runners are problematic otherwise:
-               dig $DIG_R +nocomments $testhost HTTPS | grep -q 'IN.*HTTPS'; then
+               dig "$DIG_R" +nocomments $testhost HTTPS | grep -q 'IN.*HTTPS'; then
                HAS_DIG_HTTPS=true
           fi
      elif "$HAS_DRILL"; then
@@ -22883,6 +22890,20 @@ check_resolver_bins() {
           nslookup -type=HTTPS $testhost | grep -q 'unknown query type'
           if [[ $? -ne 0 ]]; then
                HAS_NSLOOKUP_HTTPS=true
+          fi
+     fi
+
+     if [[ -n "$DELV" ]]; then
+          HAS_DELV=true
+     else
+          DELV=$(type -p delv 2>/dev/null)
+          [[ -n $DELV ]] && HAS_DELV=true
+     fi
+     if "$HAS_DELV"; then
+          if ! $DELV . DNSKEY &>/dev/null; then
+               # Apple (end of 2026) ships useless shit. delv has no crypto builtin and
+               # also plain DNS resolution just returns an error.
+               HAS_DELV_NOCRYPTO=true
           fi
      fi
 
@@ -22917,7 +22938,7 @@ get_a_record() {
           elif "$HAS_AVAHIRESOLVE"; then
                ip4=$(filter_ip4_address $(avahi-resolve -4 -n "$1" 2>/dev/null | awk '{ print $2 }'))
           elif "$HAS_DIG"; then
-               ip4=$(filter_ip4_address $(dig $DIG_R @224.0.0.251 -p 5353 +short -t a +notcp "$1" 2>/dev/null | sed '/^;;/d'))
+               ip4=$(filter_ip4_address $(dig "$DIG_R" "$DIG_CD" @224.0.0.251 -p 5353 +short -t a +notcp "$1" 2>/dev/null | sed '/^;;/d'))
           elif "$HAS_DRILL"; then
                ip4=$(filter_ip4_address $(drill @224.0.0.251 -p 5353 "$1" 2>/dev/null | awk '/ANSWER SECTION/,/AUTHORITY SECTION/ { print $NF }' | awk '/^[0-9]/'))
           else
@@ -22929,7 +22950,8 @@ get_a_record() {
           ip4=$(filter_ip4_address $(dscacheutil -q host -a name "$1" | awk '/^ip_address:/ { print $2 }'))
      fi
      if [[ -z "$ip4" ]] && "$HAS_DIG"; then
-          ip4=$(filter_ip4_address $(dig +search $DIG_R +short +timeout=2 +tries=2 $noidnout -t a "$1" 2>/dev/null | awk '/^[0-9]/ { print $1 }'))
+          # DIG_CD="+cd" makes sure to bypass DNSSEC validation @ upstream DNS. We will complain about that later
+          ip4=$(filter_ip4_address $(dig +search "$DIG_R" "$DIG_CD" +short +timeout=2 +tries=2 $noidnout -t a "$1" 2>/dev/null | awk '/^[0-9]/ { print $1 }'))
      fi
      if [[ -z "$ip4" ]] && "$HAS_HOST"; then
           ip4=$(filter_ip4_address $(host -t a "$1" 2>/dev/null | awk '/address/ { print $NF }'))
@@ -22970,7 +22992,7 @@ get_aaaa_record() {
                elif "$HAS_AVAHIRESOLVE"; then
                     ip6=$(filter_ip6_address $(avahi-resolve -6 -n "$1" 2>/dev/null | awk '{ print $2 }'))
                elif "$HAS_DIG"; then
-                    ip6=$(filter_ip6_address $(dig $DIG_R @ff02::fb -p 5353 -t aaaa +short +notcp "$NODE" 2>/dev/null))
+                    ip6=$(filter_ip6_address $(dig "$DIG_R" "$DIG_CD" @ff02::fb -p 5353 -t aaaa +short +notcp "$NODE" 2>/dev/null))
                elif "$HAS_DRILL"; then
                     ip6=$(filter_ip6_address $(drill @ff02::fb -p 5353 "$1" 2>/dev/null | awk '/ANSWER SECTION/,/AUTHORITY SECTION/ { print $NF }' | awk '/^[a-f0-9]/'))
                else
@@ -22983,7 +23005,8 @@ get_aaaa_record() {
           if "$HAS_DSCACHEUTIL"; then
                ip6=$(filter_ip6_address $(dscacheutil -q host -a name "$1" | awk '/^ipv6_address:/ { print $2 }'))
           elif "$HAS_DIG"; then
-               ip6=$(filter_ip6_address $(dig +search $DIG_R +short +timeout=2 +tries=2 $noidnout -t aaaa "$1" 2>/dev/null | awk '/^[a-f0-9]/ { print $1 }'))
+               # $DIG_CD="+cd" makes sure to bypass DNSSEC validation @ upstream DNS. We will complain about that later
+               ip6=$(filter_ip6_address $(dig  +search "$DIG_R" "$DIG_CD" +short +timeout=2 +tries=2 $noidnout -t aaaa "$1" 2>/dev/null | awk '/^[a-f0-9]/ { print $1 }'))
           elif "$HAS_HOST"; then
                ip6=$(filter_ip6_address $(host -t aaaa "$1" | awk '/address/ { print $NF }'))
           elif "$HAS_DRILL"; then
@@ -23023,7 +23046,7 @@ get_caa_rrecord() {
      # caa_property then has key/value pairs, see https://tools.ietf.org/html/rfc6844#section-3
      OPENSSL_CONF=""
      if "$HAS_DIG"; then
-          raw_caa="$(dig $DIG_R +search +short +timeout=3 +tries=3 $noidnout type257 "$1" 2>/dev/null | awk '{ print $1" "$2" "$3 }')"
+          raw_caa="$(dig "$DIG_R" "$DIG_CD" +search +short +timeout=3 +tries=3 $noidnout type257 "$1" 2>/dev/null | awk '{ print $1" "$2" "$3 }')"
           # empty if no CAA record
      elif "$HAS_DRILL"; then
           raw_caa="$(drill $1 type257 | awk '/'"^${1}"'.*CAA/ { print $5,$6,$7 }')"
@@ -23113,7 +23136,7 @@ get_https_rrecord() {
 
      OPENSSL_CONF=""
      if "$HAS_DIG_HTTPS"; then
-          text_httpsrr="$(dig $DIG_R +short +search +timeout=3 +tries=3 $noidnout HTTPS "$1" 2>/dev/null | tail -1)"
+          text_httpsrr="$(dig "$DIG_R" "$DIG_CD" +short +search +timeout=3 +tries=3 $noidnout HTTPS "$1" 2>/dev/null | tail -1)"
      elif "$HAS_DRILL_HTTPS"; then
           text_httpsrr="$(drill -Q HTTPS "$1" 2>/dev/null | tail -1)"
      elif "$HAS_HOST_HTTPS"; then
@@ -23149,7 +23172,7 @@ get_https_rrecord() {
      # 2) dev.testssl.sh	rdata_65 = \# 10 00010000010003026832
 
      if "$HAS_DIG"; then
-          raw_https="$(dig $DIG_R +short +search +timeout=3 +tries=3 $noidnout type65 "$1" 2>/dev/null)"
+          raw_https="$(dig "$DIG_R" "$DIG_CD" +short +search +timeout=3 +tries=3 $noidnout type65 "$1" 2>/dev/null)"
           # empty if there's no such record
      elif "$HAS_DRILL"; then
           raw_https="$(drill "$1" type65 | grep -v '^;;' | awk '/'"^${1}"'.*TYPE65/ { print substr($0,index($0,$5)) }' )" # from 5th field onwards
@@ -23475,6 +23498,98 @@ decode_dohpath() {
 }
 
 
+# Validates whether the supplied name is DNSSEC-secured by calling delv,
+# the BIND DNSSEC validating lookup utility. delv performs validation locally
+# instead of trusting the AD bit of the configured resolver, which is the
+# right primitive for an authenticity check.
+#
+# arg1: name to check
+# args: record to check (optional, default: A)
+# stdout: a short status string, only set on validated/unsigned answers
+# return: 0 secured (fully validated)
+#         1 unsigned (no DNSSEC)
+#         2 bogus / validation failed
+#         3 transient resolution problem (timeout, network, etc.)
+#         4 delv not present
+#         5 NODNS / DNS_VIA_PROXY: skipped on purpose
+#
+get_dnssec_status() {
+     local queryname="$1"
+     local record="${2:-A}"
+     local raw_delv=""
+     local line=""
+     local last_failure=""
+     local saved_openssl_conf="$OPENSSL_CONF"
+
+     ! "$HAS_DELV" && return 4
+     [[ -n "$NODNS" ]] && return 5
+     "$DNS_VIA_PROXY" && return 5
+
+     OPENSSL_CONF=""                         # see https://github.com/testssl/testssl.sh/issues/134
+     # delv exits 0 in every case we care about and signals the verdict via
+     # comment lines: status lines start with a single ";" while trace and
+     # error lines start with ";;". Resolver failures land on stderr.
+     #
+     # TL;DR: +cdflag is key here
+     #
+     # There is a general problem for all  DNS lookups, when your upstream DNS is is @  a validating
+     # DNSSEC resolver. E.g. with bare "host" and DNSSEC configured bind it gives more
+     # or less long timeouts. Example when running "delv dnssec-failed.org A"
+     #  - DNSSEC env. :   just ";;resolution failed: timed out" (after 5-20 sec)
+     #  - no DNSSEC env:  5 lines with hints for the problem
+     #
+     # So there might be a bigger delay @ GH when using these guineapigs:
+     # - dnssec-failed.org
+     # - rhybar.cz
+     # - badsig.go.dnscheck.tools
+     #
+     # we can always 1) check externally which returns immediately (dig rhybar.cz @8.8.8.8) or use
+     # 2) "delv +cdflag  rhybar.cz A".  1) would need to be permitted in the test environment
+     #  and we would need to user --phone-out
+
+     raw_delv="$(delv +cdflag "$queryname" $record 2>&1)"
+     OPENSSL_CONF="$saved_openssl_conf"
+     debugme echo "delv: $raw_delv"
+
+     # Scan the comment lines top-down. Status lines beat trace lines, so the
+     # first ";" line wins. Otherwise we surface the last ";; resolution failed:"
+     # message, which is delv's terminal verdict for problem cases.
+
+     # We now examine the output. Worst first ;-)
+     # This was a matter of seom experiments. It might not be complete though.
+
+     if [[ "$raw_delv" =~ "DNSKEY: no valid signature found" ]]; then
+          echo "DNSKEY: no valid signature found";
+          return 2
+     elif [[ "$raw_delv" =~ "; resolution failed: RRSIG failed to verify" ]]; then
+          echo "RRSIG failed to verify";
+          return 2
+     elif [[ "$raw_delv" =~ "; resolution failed: quota reached" ]]; then
+          echo "DNS(SEC) queries throttled, try later"
+          return 3
+     elif [[ "$raw_delv" =~ "; resolution failed: broken trust chain" ]]; then
+          echo "bogus result, internal host? Further inspection needed"
+          # Using e.g plain 'dig "name" @8.8.8.8.8' or 'dnssec-debugger.verisignlabs.com'
+          return 3
+     elif  [[ "$raw_delv" =~ "; unsigned answer" ]]; then
+          echo "unsigned"
+          return 1
+     elif  [[ "$raw_delv" =~ "; fully validated" ]]; then
+           # This is kind of dangerous! We need to make sure this is the only commented line.
+           # badsig.go.dnscheck.tools is broken and returns also "fully validated"
+           # We catch that above, but there might me more!
+           if [[ $(grep -c '^;.*' <<< "$raw_delv") -eq 1 ]]; then
+               echo "fully validated"
+               return 0
+           fi
+     fi
+
+     # we normally should not get here
+     echo "Fixme: unknown case. Pls report @ github"
+     return 3
+}
+
+
 # arg1: domain to check for. Returned will be the MX record as a string
 get_mx_record() {
      local mx=""
@@ -23484,10 +23599,10 @@ get_mx_record() {
      "$HAS_DIG_NOIDNOUT" && noidnout="+noidnout"
      OPENSSL_CONF=""                         # see https://github.com/testssl/testssl.sh/issues/134
      # we need the last two columns here
-     if "$HAS_HOST"; then
+     if "$HAS_DIG"; then
+          mx="$(dig +cd "$DIG_R" "$DIG_CD" +search +short $noidnout -t MX "$1" 2>/dev/null | awk '/^[0-9]/ { print $1" "$2 }')"
+     elif "$HAS_HOST"; then
           mx="$(host -t MX "$1" 2>/dev/null | awk '/is handled by/ { print $(NF-1), $NF }')"
-     elif "$HAS_DIG"; then
-          mx="$(dig $DIG_R +search +short $noidnout -t MX "$1" 2>/dev/null | awk '/^[0-9]/ { print $1" "$2 }')"
      elif "$HAS_DRILL"; then
           mx="$(drill mx $1 | awk '/IN[ \t]MX[ \t]+/ { print $(NF-1), $NF }')"
      elif "$HAS_NSLOOKUP"; then
@@ -23512,10 +23627,10 @@ get_txt_record() {
      "$HAS_DIG_NOIDNOUT" && noidnout="+noidnout"
      OPENSSL_CONF=""                         # see https://github.com/testssl/testssl.sh/issues/134
      # we need the last two columns here and strip any remaining double quotes later
-     if "$HAS_HOST"; then
+     if "$HAS_DIG"; then
+          record="$(dig "$DIG_R" "$DIG_CD" +search +short $noidnout -t TXT "$1" 2>/dev/null)"
+     elif "$HAS_HOST"; then
           record="$(host -t TXT "$1" 2>/dev/null | awk -F\" '/descriptive text/ { print $(NF-1) }')"
-     elif "$HAS_DIG"; then
-          record="$(dig $DIG_R +search +short $noidnout -t TXT "$1" 2>/dev/null)"
      elif "$HAS_DRILL"; then
           record="$(drill txt $1 | awk -F\" '/^[a-z0-9].*TXT/ { print $(NF-1) }')"
      elif "$HAS_NSLOOKUP"; then
@@ -23679,12 +23794,61 @@ determine_ip_addresses() {
      return 0
 }
 
+
+determine_dnssec() {
+     local dnssec_status=""
+     local record="$1"
+     local -i ret=0
+
+     out "$indent"; pr_bold " DNSSEC"; out " (experimental):  $CORRECT_SPACES"
+
+     jsonID="DNSSEC"
+     json_postfix="_${record}_record"
+     if [[ -n "$NODNS" ]]; then
+          out " - instructed to minimize/skip DNS queries"
+          fileout "${jsonID}${json_postfix}" "INFO" "check skipped as instructed to minimize/skip DNS queries"
+     elif "$DNS_VIA_PROXY"; then
+          out " - instructed to use the proxy for DNS only"
+          fileout "${jsonID}${json_postfix}" "INFO" "check skipped as instructed (proxy)"
+     elif ! "$HAS_DELV"; then
+          pr_warning "check skipped"
+          out " - no 'delv' binary installed"
+          fileout "${jsonID}${json_postfix}" "WARN" "check skipped, delv binary not installed"
+          ret=1
+     elif "$HAS_DELV_NOCRYPTO"; then
+          pr_warning "'delv' has no crypto support"
+          out " - use '--delv <better_delv_binary>'"
+          fileout "${jsonID}${json_postfix}" "WARN" "'delv' has no crypto support"
+          ret=1
+     else
+          # returns a string and a ret code
+          dnssec_status="$(get_dnssec_status "$NODE" $record)"
+          local -i tmp=$?
+          out "$record record: "
+          case $tmp in
+               0)   pr_svrty_good "$dnssec_status"
+                    fileout "${jsonID}${json_postfix}" "OK" "$dnssec_status"
+                    ret=0 ;;
+               1)   pr_svrty_low "not signed"
+                    fileout "${jsonID}${json_postfix}" "LOW" "not signed"
+                    ret=0 ;;
+               2)   pr_svrty_high "$dnssec_status"
+                    fileout "${jsonID}${json_postfix}" "HIGH" "$dnssec_status"
+                    ret=0 ;;
+               3)   pr_warning "$dnssec_status"
+                    fileout "${jsonID}${json_postfix}" "WARN" "$dnssec_status"
+                    ret=1 ;;
+          esac
+     fi
+     return $ret
+}
+
+
 determine_rdns() {
      local saved_openssl_conf="$OPENSSL_CONF"
      local nodeip="" rdns="" line=""
 
-     [[ "$NODNS" == none ]] && rDNS="(instructed to skip DNS queries)" && return 0        # No DNS lookups at all
-     [[ "$NODNS" == min ]] && rDNS="(instructed to minimize DNS queries)" && return 0     # PTR records were not asked for
+     [[ -n "$NODNS" ]] && rDNS=" - instructed to skip/minimize DNS queries" && return 0
      nodeip="$(tr -d '[]' <<< $NODEIP)"                     # for DNS we do not need the square brackets of IPv6 addresses
      OPENSSL_CONF=""                                        # see https://github.com/testssl/testssl.sh/issues/134
      if [[ "$NODE" == *.local ]]; then
@@ -23693,13 +23857,13 @@ determine_rdns() {
           elif "$HAS_AVAHIRESOLVE"; then
                rDNS=$(avahi-resolve -a $nodeip 2>/dev/null | awk '{ print $2 }')
           elif "$HAS_DIG"; then
-               rDNS=$(dig $DIG_R -x $nodeip @224.0.0.251 -p 5353 +notcp +noall +answer +short | awk '{ print $1 }')
+               rDNS=$(dig "$DIG_R" "$DIG_CD" -x $nodeip @224.0.0.251 -p 5353 +notcp +noall +answer +short | awk '{ print $1 }')
           fi
      elif "$HAS_DSCACHEUTIL"; then
           rDNS=$(dscacheutil -q host -a ip_address $nodeip | awk '/^name:/ { print $2 }')
      elif "$HAS_DIG"; then
           # 1+2 should suffice. It's a compromise for if e.g. network is down but we have a docker/localhost server
-          rDNS=$(dig $DIG_R -x $nodeip +timeout=1 +tries=2 +noall +answer +short | awk '{ print $1 }')    # +short returns also CNAME, e.g. openssl.org
+          rDNS=$(dig "$DIG_R" "$DIG_CD" -x $nodeip +timeout=1 +tries=2 +noall +answer +short | awk '{ print $1 }')    # +short returns also CNAME, e.g. openssl.org
      elif "$HAS_HOST"; then
           rDNS=$(host -t PTR $nodeip 2>/dev/null | awk '/pointer/ { print $NF }')
      elif "$HAS_DRILL"; then
@@ -24330,7 +24494,7 @@ dns_https_rr () {
      # see comment above. We only display the RR 1x per $NODE
      [[ "$HTTPS_RR" != init ]] && return 0
 
-     out "$indent"; pr_bold " DNS HTTPS RR"; out " (expt.):   "
+     out "$indent"; pr_bold " DNS HTTPS RR"; out " (expt.):   $CORRECT_SPACES"
      if [[ -n "$NODNS" ]]; then
           out "(instructed to minimize/skip DNS queries)"
           fileout "${jsonID}" "INFO" "check skipped as instructed"
@@ -24417,10 +24581,10 @@ determine_service() {
      local protocol
      local basicauth_header=""
      local reqheader=""
-     local -i init_socket_timeout=40
+     local -i init_socket_timeount=40
 
      # Check first if we TCP connect via socket to $NODEIP:$PORT . Reason: we can't otherwise assure $OPENSSL supports what the server side offers.
-     is_tcp_port_open $NODEIP $PORT $init_socket_timeout
+     is_tcp_port_open $NODEIP $PORT $init_socket_timeount
 
      if [[ $? -ne 0 ]]; then
           if [[ -n "$PROXY" ]]; then
@@ -24607,7 +24771,7 @@ determine_sizelimitbug() {
 
 display_rdns_etc() {
      local ip further_ip_addrs=""
-     local nodeip="$(tr -d '[]' <<< $NODEIP)"     # for displaying IPv6 addresses we don't need []
+     local nodeip="${NODEIP:1:${#NODEIP}-2}"      # for displaying IPv6 addresses we don't need []
 
      if [[ -n "$PROXY" ]]; then
           out " Via Proxy:              $CORRECT_SPACES"
@@ -24639,13 +24803,21 @@ display_rdns_etc() {
                outln "          $CORRECT_SPACES supplied IP \"$CMDLINE_IP\""
           fi
      fi
+
      pr_bold " rDNS "
      out "$(printf "%-19s" "($nodeip):")"
+     if is_ipv6addr $nodeip; then
+          # not sure about this, we should correct CORRECT_SPACES so that's filling up
+          out " "
+     else
+          out "$CORRECT_SPACES"
+     fi
      if [[ "$rDNS" =~ instructed ]]; then
           out "$rDNS"
      elif [[ -n "$rDNS" ]]; then
           out "$(out_row_aligned_max_width "$rDNS" "                         $CORRECT_SPACES" $TERM_WIDTH)"
      fi
+     outln
 }
 
 datebanner() {
@@ -26388,6 +26560,10 @@ parse_cmd_line() {
                          esac
                     fi
                     ;;
+               --delv|--delv=*)
+                    DELV="$(parse_opt_equal_sign "$1" "$2")"
+                    [[ $? -eq 0 ]] && shift
+                    ;;
                --openssl|--openssl=*)
                     OPENSSL="$(parse_opt_equal_sign "$1" "$2")"
                     [[ $? -eq 0 ]] && shift
@@ -26664,6 +26840,9 @@ lets_roll() {
 
      ((SERVER_COUNTER++))
      datebanner " Start"
+     is_ipv4addr "$NODEIP" && determine_dnssec A
+     # Not sure why we still need to strip [] here, but this works also for bash 3.2
+     is_ipv6addr  ${NODEIP:1:${#NODEIP}-2} && determine_dnssec AAAA
      quic_precheck
      determine_service "$1"        # STARTTLS service? Other will be determined here too. Returns 0 if test connect was ok or has already exited if fatal error occurred
                                    # determine_service() can return 1, it indicates that this IP cannot be reached but there are more IPs to check

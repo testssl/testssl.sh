@@ -50,8 +50,8 @@ of appearance):
 .IP " 0)" 4
 displays a banner (see below), does a DNS lookup also for further IP
 addresses and does for the returned IP address a reverse lookup.
-Also the so called DNS HTTPS record is being queried and displayed (for
-the first IP only).
+Also the so called DNS HTTPS record is being queried and displayed,
+followed by a DNSSEC validation of the currently tested A / AAAA record.
 Last but not least a service check is being done.
 .IP " 1)" 4
 SSL/TLS protocol check plus QUIC and ALPN check
@@ -358,6 +358,14 @@ the target.
 Also, when testing a modern server, OpenSSL 3.X is faster than older
 OpenSSL versions, or on MacOS 18, as opposed to the provided LibreSSL
 version.
+.PP
+\f[CR]\-\-delv <path_to_delv>\f[R] \f[CR]delv\f[R] is binary from ISC
+bind and is being used for DNSSEC validation.
+Unfortunately on MacOS Apple decided to build that without crypto
+support.
+This option gives you for these kind of circumstances the possibility to
+use delv from different path.
+Normally \f[CR]$PATH\f[R] is used.
 .SS TUNING OPTIONS
 \f[CR]\-\-bugs\f[R] does some workarounds for buggy servers like padding
 for old F5 devices.
@@ -446,7 +454,7 @@ Alternatively ADDTL_CA_FILES is the environment variable for this.
 .PP
 \f[CR]\-\-rating\-only\f[R] makes testssl.sh do the bare minimum to
 allow rating to succeed.
-See RATING for more
+See RATING for more.
 .SS SINGLE CHECK OPTIONS
 Any single check switch supplied as an argument prevents testssl.sh from
 doing a default run.
