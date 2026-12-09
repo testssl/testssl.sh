@@ -89,7 +89,9 @@ $tests++;
 $uri="mail.tigertech.net:4190";
 # unlink "tmp.json";
 printf "\n%s\n", "STARTTLS MANAGE(SIEVE) unit tests via sockets --> $uri ...";
-$socket_out = `$prg $check2run -t sieve $uri 2>&1`;
+# LibreSSL needs >=4.3.0 for STARTTLS SIEVE; macOS 26 ships 3.3.6.
+# Use the Homebrew OpenSSL fallback
+$socket_out = `$prg $check2run $openssl_fallback_cmd -t sieve $uri 2>&1`;
 # $socket_json = json('tmp.json');
 check_no_match($socket_out, $socket_regex_bl, "");
 $tests++;
