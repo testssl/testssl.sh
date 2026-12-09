@@ -128,8 +128,10 @@ declare -r SWCONTACT="dirk aet testssl dot sh"
 [[ "$VERSION" =~ dev|rc|beta|snapshot ]] && \
      SWURL="https://testssl.sh/dev/" ||
      SWURL="https://testssl.sh/"
-if git rev-parse --is-inside-work-tree &>/dev/null; then
-     declare -r GIT_REL="$(git log --format='%h %ci' -1 2>/dev/null | awk '{ print $1" "$2" "$3 }')"
+
+TESTSSL_BIN_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if git -C "$TESTSSL_BIN_DIR" rev-parse --is-inside-work-tree &>/dev/null; then
+     declare -r GIT_REL="$(git -C "$TESTSSL_BIN_DIR" log --format='%h %ci' -1 2>/dev/null | awk '{ print $1" "$2" "$3 }')"
      declare -r GIT_REL_SHORT="${GIT_REL%% *}"
      declare -r REL_DATE_TIME="${GIT_REL#* }"
      declare -r REL_DATE="${REL_DATE_TIME% *}"
@@ -195,8 +197,8 @@ declare -a ADDTL_CA_FILES_ARRAY=()         # expanded CA paths, preserving white
 
 ########### Tuning vars which cannot be set by a cmd line switch. Use instead e.g "HEADER_MAXSLEEP=10 ./testssl.sh <your_args_here>"
 #
-TESTSSL_INSTALL_DIR="${TESTSSL_INSTALL_DIR:-""}"  # If you run testssl.sh and it doesn't find it necessary file automagically set TESTSSL_INSTALL_DIR
-CA_BUNDLES_PATH="${CA_BUNDLES_PATH:-""}"          # You can have your CA stores some place else
+TESTSSL_INSTALL_DIR="${TESTSSL_INSTALL_DIR:-"$TEST_BIN_DIR"}"    # If you run testssl.sh and it doesn't find it necessary file automagically set TESTSSL_INSTALL_DIR
+CA_BUNDLES_PATH="${CA_BUNDLES_PATH:-""}"                         # You can have your CA stores some place else
 EXPERIMENTAL=${EXPERIMENTAL:-false}     # a development hook which allows us to disable code
 PROXY_WAIT=${PROXY_WAIT:-10}            # waiting at max 10 seconds for socket reply through proxy
 DNS_VIA_PROXY=${DNS_VIA_PROXY:-false}   # do DNS lookups via proxy. --ip=proxy reverses this
