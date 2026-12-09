@@ -22109,7 +22109,7 @@ tuning / connect options (most also can be preset via environment variables):
      -9, --full                    includes tests for implementation bugs and cipher per protocol (could disappear)
      --bugs                        enables the "-bugs" option of s_client, needed e.g. for some buggy F5s
      --assume-http                 if protocol check fails it assumes HTTP protocol and enforces HTTP checks
-     --ssl-native                  use OpenSSL where sockets are normally used. Faster but inaccurate, avoid it if possible
+     --ssl-native                  deprecated: use OpenSSL instead of sockets; requires accepting false negatives
      --openssl <PATH>              use this openssl binary (default: look in \$PATH, \$RUN_DIR of $PROG_NAME)
      --proxy <host:port|auto>      (experimental) proxy connects via <host:port>, auto: values from \$env (\$http(s)_proxy)
      -4                            Scan IPv4 only
@@ -26564,8 +26564,13 @@ issue_cmdline_warnings() {
      fi
      if "$SSL_NATIVE"; then
           outln
-          prln_warning "usage of '--ssl-native' is not recommended as it will return incomplete and maybe even incorrect results"
-          fileout_insert_warning "cmdline_ssl-native" "WARN" "Usage of '--ssl-native' is not recommended as it will return incomplete and maybe even incorrect results"
+          prln_warning "'--ssl-native' is deprecated: results are limited by the local OpenSSL and may contain false negatives"
+          fileout_insert_warning "cmdline_ssl-native" "WARN" "'--ssl-native' is deprecated: results are limited by the local OpenSSL and may contain false negatives"
+          if ! ignore_no_or_lame " Type \"yes\" to proceed and accept false negatives" "yes"; then
+               # The exit trap's pretty JSON footer needs an open scanResult array.
+               fileout_banner
+               exit $ERR_CLUELESS
+          fi
      fi
      tmp=${URI#*//}      # remove https:// and (future) friends
      if [[ ! $tmp =~ [a-zA-Z] ]] && [[ ! $tmp =~ $avoid_complaints ]] && [[ -z "$FNAME" ]]; then
