@@ -128,8 +128,8 @@ declare -r SWCONTACT="dirk aet testssl dot sh"
 [[ "$VERSION" =~ dev|rc|beta|snapshot ]] && \
      SWURL="https://testssl.sh/dev/" ||
      SWURL="https://testssl.sh/"
-if git rev-parse --is-inside-work-tree &>/dev/null; then
-     declare -r GIT_REL="$(git log --format='%h %ci' -1 2>/dev/null | awk '{ print $1" "$2" "$3 }')"
+if git -C "$(cd "$(dirname "$(readlink -f "$0")")" && pwd)" rev-parse --show-toplevel &>/dev/null; then
+     declare -r GIT_REL="$(git -C "$(cd "$(dirname "$(readlink -f "$0")")" && pwd)" log --format='%h %ci' -1 2>/dev/null | awk '{ print $1" "$2" "$3 }')"
      declare -r GIT_REL_SHORT="${GIT_REL%% *}"
      declare -r REL_DATE_TIME="${GIT_REL#* }"
      declare -r REL_DATE="${REL_DATE_TIME% *}"
