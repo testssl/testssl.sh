@@ -585,6 +585,8 @@ show_finding() {
 ########### Output functions
 
 # For HTML output, replace any HTML reserved characters with the entity name
+# arg1: string
+# arg2 (optional): name of the variable to save the result to instead of printing it. Saves a subshell
 html_reserved(){
      local output
      "$do_html" || return 0
@@ -593,7 +595,13 @@ html_reserved(){
      output="${output//>/$'&'gt;}"
      output="${output//\"/$'&'quot;}"
      output="${output//\'/$'&'apos;}"
-     printf -- "%s" "$output"
+     if [[ -n "$2" ]]; then
+          # strip trailing newlines, as a command substitution would do
+          while [[ "$output" == *$'\n' ]]; do output="${output%$'\n'}"; done
+          printf -v "$2" "%s" "$output"
+     else
+          printf -- "%s" "$output"
+     fi
      return 0
 }
 
@@ -625,8 +633,8 @@ safe_echo()  { printf -- "%b" "$1"; }
 tm_out()     { printf -- "%b" "$1"; }
 tmln_out()   { printf -- "%b" "$1\n"; }
 
-out()   { printf -- "%b" "$1"; html_out "$(html_reserved "$1")"; }
-outln() { printf -- "%b" "$1\n"; html_out "$(html_reserved "$1")\n"; }
+out()   { local html_str; printf -- "%b" "$1"; "$do_html" || return 0; html_reserved "$1" html_str; html_out "$html_str"; }
+outln() { local html_str; printf -- "%b" "$1\n"; "$do_html" || return 0; html_reserved "$1" html_str; html_out "$html_str\n"; }
 
 # Color print functions, see also https://www.tldp.org/HOWTO/Bash-Prompt-HOWTO/x329.html
 tm_liteblue()   { if [[ "$COLOR" -ge 2 ]]; then { if "$COLORBLIND"; then tm_out "\033[0;32m$1"; else tm_out "\033[0;34m$1"; fi; }; else tm_out "$1"; fi; tm_off; }    # not yet used
@@ -843,8 +851,14 @@ count_chars() {
      echo $(wc -c <<< "$1")
 }
 
+# Pure bash is much faster for short strings. But as pattern substitution scales badly with long strings
+# (esp. bash 3.2 with multibyte locales) tr is used for those. Same for strip_lf()
 newline_to_spaces() {
-     tr '\n' ' ' <<< "$1" | sed 's/ $//'
+     if [[ ${#1} -lt 512 ]]; then
+          printf -- "%s" "${1//$'\n'/ }"
+     else
+          tr '\n' ' ' <<< "$1" | sed 's/ $//'
+     fi
 }
 
 colon_to_spaces() {
@@ -852,7 +866,13 @@ colon_to_spaces() {
 }
 
 strip_lf() {
-     tr -d '\n' <<< "$1" | tr -d '\r'
+     local str
+     if [[ ${#1} -lt 512 ]]; then
+          str="${1//$'\n'/}"
+          printf -- "%s" "${str//$'\r'/}"
+     else
+          tr -d '\n' <<< "$1" | tr -d '\r'
+     fi
 }
 
 strip_spaces() {
@@ -5179,12 +5199,13 @@ modify_clienthello() {
           return 0
      fi
 
-     len_extensions=$((2*$(hex2dec "${tls_handshake_ascii:$offset:4}")))
+     # 16#x = parse x as hex (fork-free replacement for $(hex2dec x))
+     len_extensions=$((2*16#${tls_handshake_ascii:$offset:4}))
      offset+=4
      for (( 1; offset < tls_handshake_ascii_len; 1 )); do
           extension_type="${tls_handshake_ascii:$offset:4}"
           offset+=4
-          len_extension=$((2*$(hex2dec "${tls_handshake_ascii:$offset:4}")))
+          len_extension=$((2*16#${tls_handshake_ascii:$offset:4}))
 
           if [[ "$extension_type" == 0000 ]] && [[ -z "$new_key_share" ]]; then
                # If this is an initial ClientHello, then either remove
@@ -12915,9 +12936,9 @@ sockread_fast() {
 
 len2twobytes() {
      local len_arg1=${#1}
-     [[ $len_arg1 -le 2 ]] && LEN_STR=$(printf "00, %02s \n" "$1")
-     [[ $len_arg1 -eq 3 ]] && LEN_STR=$(printf "0%s, %02s \n" "${1:0:1}" "${1:1:2}")
-     [[ $len_arg1 -eq 4 ]] && LEN_STR=$(printf "%02s, %02s \n" "${1:0:2}" "${1:2:2}")
+     [[ $len_arg1 -le 2 ]] && printf -v LEN_STR "00, %02s " "$1"
+     [[ $len_arg1 -eq 3 ]] && printf -v LEN_STR "0%s, %02s " "${1:0:1}" "${1:1:2}"
+     [[ $len_arg1 -eq 4 ]] && printf -v LEN_STR "%02s, %02s " "${1:0:2}" "${1:2:2}"
 }
 
 
@@ -14485,10 +14506,11 @@ generate_gcm_ctr() {
      local -i nr_blocks="$1"
      local nonce="$2"
      local -i i
-     local ctr=""
+     local ctr="" blk
 
      for (( i=1; i <= nr_blocks; i++ )); do
-          ctr+="${nonce}$(printf "%08X" "$i")"
+          printf -v blk "%08X" "$i"
+          ctr+="${nonce}${blk}"
      done
      hex2binary "$ctr"
      return 0
@@ -14580,11 +14602,11 @@ gcm() {
           [[ $length -lt 16 ]] && use_len=$length || use_len=16
 
           if [[ $use_len -eq 16 ]]; then
-               tmp="$(printf "%08X%08X%08X%08X" "$((0x${ectr:0:8} ^ 0x${input:0:8}))" "$((0x${ectr:8:8} ^ 0x${input:8:8}))" "$((0x${ectr:16:8} ^ 0x${input:16:8}))" "$((0x${ectr:24:8} ^ 0x${input:24:8}))")"
+               printf -v tmp "%08X%08X%08X%08X" "$((0x${ectr:0:8} ^ 0x${input:0:8}))" "$((0x${ectr:8:8} ^ 0x${input:8:8}))" "$((0x${ectr:16:8} ^ 0x${input:16:8}))" "$((0x${ectr:24:8} ^ 0x${input:24:8}))"
           else
                tmp=""
                for (( i=0; i < use_len; i++ )); do
-                    tmp+="$(printf "%02X" $((0x${ectr:$((2*i)):2} ^ 0x${input:$((2*i)):2})))"
+                    printf -v tmp "%s%02X" "$tmp" $((0x${ectr:$((2*i)):2} ^ 0x${input:$((2*i)):2}))
                done
           fi
           output+="$tmp"
@@ -14901,7 +14923,7 @@ check_tls_serverhellodone() {
      local hash_fn handshake_traffic_keys key="" iv="" finished_key=""
      local post_finished_msg=""
      local -i seq_num=0 plaintext_len
-     local plaintext decrypted_response="" additional_data
+     local plaintext decrypted_response="" additional_data msg_len_hex
      local include_headers=true
 
      DETECTED_TLS_VERSION=""
@@ -14931,7 +14953,8 @@ check_tls_serverhellodone() {
           [[ "${tls_protocol:0:2}" != 03 ]] && return 2
           i+=4
           additional_data="$tls_content_type$tls_protocol${tls_hello_ascii:i:4}"
-          msg_len=$((2*$(hex2dec "${tls_hello_ascii:i:4}")))
+          # 16#x = parse x as hex (fork-free replacement for $(hex2dec x))
+          msg_len=$((2*16#${tls_hello_ascii:i:4}))
           i+=4
           remaining=$((tls_hello_ascii_len-i))
           [[ $msg_len -gt $remaining ]] && return 1
@@ -14939,7 +14962,8 @@ check_tls_serverhellodone() {
           if [[ "$tls_content_type" == 16 ]]; then
                tls_handshake_ascii+="${tls_hello_ascii:i:msg_len}"
                tls_handshake_ascii_len=${#tls_handshake_ascii}
-               decrypted_response+="$tls_content_type$tls_protocol$(printf "%04X" $((msg_len/2)))${tls_hello_ascii:i:msg_len}"
+               printf -v msg_len_hex "%04X" $((msg_len/2))
+               decrypted_response+="$tls_content_type$tls_protocol$msg_len_hex${tls_hello_ascii:i:msg_len}"
                # the ServerHello MUST be the first handshake message
                [[ $tls_handshake_ascii_len -ge 2 ]] && [[ "${tls_handshake_ascii:0:2}" != 02 ]] && return 2
                if [[ $tls_handshake_ascii_len -ge 12 ]]; then
@@ -14950,19 +14974,19 @@ check_tls_serverhellodone() {
                     # if the version field specifies TLSv1.2, then check to see if there is a
                     # supported_versions extension.
                     if [[ "$DETECTED_TLS_VERSION" == 0303 ]]; then
-                         tls_serverhello_ascii_len=$((2*$(hex2dec "${tls_handshake_ascii:2:6}")))
-                         sid_len=$((2*$(hex2dec "${tls_handshake_ascii:76:2}")))
+                         tls_serverhello_ascii_len=$((2*16#${tls_handshake_ascii:2:6}))
+                         sid_len=$((2*16#${tls_handshake_ascii:76:2}))
                          if [[ $tls_serverhello_ascii_len -gt 76+$sid_len ]]; then
                               # ServerHello contains extensions, so check for supported_versions extension
                               offset=$((84+sid_len))
-                              tls_extensions_len=$((2*$(hex2dec "${tls_handshake_ascii:offset:4}")))
+                              tls_extensions_len=$((2*16#${tls_handshake_ascii:offset:4}))
                               [[ $tls_extensions_len -ne $((tls_serverhello_ascii_len-sid_len-80)) ]] && return 2
                               for (( j=0; j<tls_extensions_len; j+=8+extension_len )); do
                                    [[ $((tls_extensions_len-j)) -lt 8 ]] && return 2
                                    offset=$((88+sid_len+j))
                                    extension_type="${tls_handshake_ascii:offset:4}"
                                    offset=$((92+sid_len+j))
-                                   extension_len=$((2*$(hex2dec "${tls_handshake_ascii:offset:4}")))
+                                   extension_len=$((2*16#${tls_handshake_ascii:offset:4}))
                                    [[ $extension_len -gt $((tls_extensions_len-j-8)) ]] && return 2
                                    if [[ "$extension_type" == 002B ]]; then # supported_versions
                                         [[ $extension_len -ne 4 ]] && return 2
@@ -14987,7 +15011,8 @@ check_tls_serverhellodone() {
                fi
           elif [[ "$tls_content_type" == 15 ]]; then   # TLS ALERT
                tls_alert_ascii+="${tls_hello_ascii:i:msg_len}"
-               decrypted_response+="$tls_content_type$tls_protocol$(printf "%04X" $((msg_len/2)))${tls_hello_ascii:i:msg_len}"
+               printf -v msg_len_hex "%04X" $((msg_len/2))
+               decrypted_response+="$tls_content_type$tls_protocol$msg_len_hex${tls_hello_ascii:i:msg_len}"
           elif [[ "$tls_content_type" == 17 ]] && [[ -n "$key" ]]; then # encrypted data
                # The header information was added to additional data in TLSv1.3 draft 25.
                "$include_headers" || additional_data=""
@@ -15034,7 +15059,7 @@ check_tls_serverhellodone() {
           [[ $remaining -lt 8 ]] && return 1
           tls_msg_type="${tls_handshake_ascii:i:2}"
           i+=2
-          msg_len=$((2*$(hex2dec "${tls_handshake_ascii:i:6}")))
+          msg_len=$((2*16#${tls_handshake_ascii:i:6}))
           i+=6
           remaining=$((tls_handshake_ascii_len-i))
           [[ $msg_len -gt $remaining ]] && return 1
@@ -15193,7 +15218,8 @@ parse_tls_serverhello() {
           i+=2
           tls_protocol="${tls_hello_ascii:i:4}"
           i+=4
-          msg_len=$((2*$(hex2dec "${tls_hello_ascii:i:4}")))
+          # 16#x = parse x as hex (fork-free replacement for $(hex2dec x))
+          msg_len=$((2*16#${tls_hello_ascii:i:4}))
           i+=4
 
           if [[ $DEBUG -ge 3 ]]; then
@@ -15317,7 +15343,7 @@ parse_tls_serverhello() {
           fi
           tls_msg_type="${tls_handshake_ascii:i:2}"
           i+=2
-          msg_len=$((2*$(hex2dec "${tls_handshake_ascii:i:6}")))
+          msg_len=$((2*16#${tls_handshake_ascii:i:6}))
           i+=6
           if [[ $DEBUG -ge 3 ]]; then
                tm_out  "     handshake type:         0x${tls_msg_type}"
@@ -15536,7 +15562,7 @@ parse_tls_serverhello() {
                offset=$((extns_offset+i+4))
                extension_type="${tls_serverhello_ascii:offset:4}"
                offset=$((extns_offset+i+8))
-               extension_len=$((2*$(hex2dec "${tls_serverhello_ascii:offset:4}")))
+               extension_len=$((2*16#${tls_serverhello_ascii:offset:4}))
                if [[  $extension_len -gt $tls_extensions_len-$i-8 ]]; then
                     debugme echo "Malformed response"
                     [[ $DEBUG -ge 1 ]] && tmpfile_handle ${FUNCNAME[0]}.txt
@@ -16168,7 +16194,7 @@ parse_tls_serverhello() {
           for (( i=extns_offset; i < len1; i+=8+extension_len )); do
                extension_type="${TLS_CLIENT_HELLO:i:4}"
                offset=$((4+i))
-               extension_len=$((2*$(hex2dec "${TLS_CLIENT_HELLO:offset:4}")))
+               extension_len=$((2*16#${TLS_CLIENT_HELLO:offset:4}))
                if [[ "$extension_type" == 002b ]]; then
                     offset+=6
                     tls_protocol2="$(tolower "$tls_protocol2")"
