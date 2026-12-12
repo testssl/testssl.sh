@@ -282,6 +282,7 @@ NO_CIPHER_ORDER_LEVEL=5                 # This is the finding level to report if
 KNOWN_OSSL_PROB=false                   # We need OpenSSL a few times. This variable is an indicator if we can't connect. Eases handling
 DETECTED_TLS_VERSION=""                 # .. as hex string, e.g. 0300 or 0303
 APP_TRAF_KEY_INFO=""                    # Information about the application traffic keys for a TLS 1.3 connection.
+TLS_SERVER=false                        # Does the server support SSL/TLS?
 TLS13_ONLY=false                        # Does the server support TLS 1.3 ONLY?
 declare -a TLS_EXTENSIONS=()
 TLS13_CERT_COMPRESS_METHODS=""
@@ -14677,6 +14678,7 @@ parse_tls_serverhello() {
      fi
 
      if [[ $tls_alert_ascii_len -gt 0 ]]; then
+          TLS_SERVER=true
           echo "CONNECTED(00000003)" > $TMPFILE
           debugme echo "TLS alert messages:"
           for (( i=0; i+3 < tls_alert_ascii_len; i+=4 )); do
@@ -14785,6 +14787,7 @@ parse_tls_serverhello() {
                fi
                tls_serverhello_ascii="${tls_handshake_ascii:i:msg_len}"
                tls_serverhello_ascii_len=$msg_len
+               TLS_SERVER=true
           elif [[ "$tls_msg_type" == 04 ]]; then
                parse_tls13_new_session_ticket "${APP_TRAF_KEY_INFO%% *}" "${tls_handshake_ascii:$((i-8)):$((msg_len+8))}"
           elif [[ "$process_full" =~ all ]] && [[ "$tls_msg_type" == 08 ]]; then
@@ -22672,6 +22675,10 @@ sclient_auth() {
           [[ "$server_hello" =~ (New|Reused)\,\ (SSLv[23]|TLSv1(\.[0-3])?(\/SSLv3)?)\,\ Cipher\ is\ ([A-Z0-9]+-[A-Za-z0-9\-]+|TLS_[A-Za-z0-9_]+) ]] && \
           connect_success=true
 
+     if "$connect_success" || [[ "$server_hello" =~ \<\<\<\ TLS\ [0-9]\.[0-9][,]?\ Alert\ \[length\ [0-9]{4}\]\,\ fatal ]]; then
+          TLS_SERVER=true
+     fi
+
      if "$connect_success"; then
           [[ "$server_hello" =~ Session-ID:\ [a-fA-F0-9]{2,64} ]] && NO_SSL_SESSIONID=false
           # we needed to set this for later
@@ -23024,6 +23031,12 @@ determine_optimal_proto() {
                ignore_no_or_lame " The results might look ok but they could be nonsense. Really proceed ? (\"yes\" to continue)" "yes"
                [[ $? -ne 0 ]] && exit $ERR_CLUELESS
           fi
+     elif "$all_failed" && "$TLS_SERVER"; then
+          outln
+          prln_bold "$NODEIP:$PORT seems to be a TLS/SSL enabled server, but neither testssl.sh nor $OPENSSL could connect to it."
+          fileout "$jsonID" "WARN" "$NODEIP:$PORT seems to be a TLS/SSL enabled server, but neither testssl.sh nor $OPENSSL could connect to it."
+          ignore_no_or_lame " The results might look ok but they could be nonsense. Really proceed ? (\"yes\" to continue)" "yes"
+          [[ $? -ne 0 ]] && exit $ERR_CLUELESS
      elif "$all_failed"; then
           outln
           if "$HAS_IPv6"; then
@@ -25041,6 +25054,7 @@ reset_hostdepended_vars() {
      CURVES_OFFERED=""
      NO_CIPHER_ORDER_LEVEL=5
      KNOWN_OSSL_PROB=false
+     TLS_SERVER=false
      TLS13_ONLY=false
      CLIENT_AUTH="none"
      NO_SSL_SESSIONID=true
