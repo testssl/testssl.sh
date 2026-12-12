@@ -12192,7 +12192,7 @@ run_alpn() {
                     fileout "${jsonID}_HTTP2" "OK" "$proto"
                else
                     out "$proto"
-                    alpn_finding+="$proto"
+                    alpn_finding+="${alpn_finding:+, }$proto"
                fi
           fi
      done
