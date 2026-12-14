@@ -3620,12 +3620,9 @@ run_cookie_flags() {     # ARG1: Path
           else
                negative_word="NOT"
           fi
-          # A cookie attribute is a bare token: "; Secure" / "; Secure;" / "; Secure" at EOL.
-          # Substring matching counts "Path=/secure", "Domain=secure.example.com" or
-          # "secureflag=0" as compliant, and the old [1-9] case branch silently dropped
-          # every count >= 10. Anchor on the attribute position and compare numerically.
-          # [[:blank:]] excludes CR/VT/FF; allow a single CR only at end of line (CRLF).
-          nr_secure=$(grep -ciE ";[[:blank:]]*secure([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
+          # Match the attribute at its position (RFC 6265 ignores Secure/HttpOnly values);
+          # one CR allowed only before EOL, as sanitze_http_header() keeps CRLF.
+          nr_secure=$(grep -aciE ";[[:blank:]]*secure[[:blank:]]*(=[^;${cr}]*)?([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
           if [[ $nr_secure -eq 0 ]]; then
                pr_svrty_medium "$negative_word"
           else
@@ -3637,7 +3634,7 @@ run_cookie_flags() {     # ARG1: Path
           else
                fileout "cookie_secure" "INFO" "$nr_secure/$nr_cookies at \"$1\" marked as secure"
           fi
-          nr_httponly=$(grep -ciE ";[[:blank:]]*httponly([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
+          nr_httponly=$(grep -aciE ";[[:blank:]]*httponly[[:blank:]]*(=[^;${cr}]*)?([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
           if [[ $nr_httponly -eq 0 ]]; then
                pr_svrty_medium "$negative_word"
           else
