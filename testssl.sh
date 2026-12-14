@@ -3624,12 +3624,8 @@ run_cookie_flags() {     # ARG1: Path
           # Substring matching counts "Path=/secure", "Domain=secure.example.com" or
           # "secureflag=0" as compliant, and the old [1-9] case branch silently dropped
           # every count >= 10. Anchor on the attribute position and compare numerically.
-          # The class is a literal space and tab: POSIX ERE has no \t escape, and
-          # [[:space:]] would also accept CR, VT and FF. One CR is allowed only
-          # directly before the end-of-line anchor, because sanitze_http_header()
-          # keeps the CR of a CRLF terminator. A CR before ';', in the separator
-          # or inside an attribute token is data and must not match.
-          nr_secure=$(grep -ciE ";[ 	]*secure([ 	]*;|[ 	]*${cr}?$)" "$TMPFILE")
+          # [[:blank:]] excludes CR/VT/FF; allow a single CR only at end of line (CRLF).
+          nr_secure=$(grep -ciE ";[[:blank:]]*secure([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
           if [[ $nr_secure -eq 0 ]]; then
                pr_svrty_medium "$negative_word"
           else
@@ -3641,7 +3637,7 @@ run_cookie_flags() {     # ARG1: Path
           else
                fileout "cookie_secure" "INFO" "$nr_secure/$nr_cookies at \"$1\" marked as secure"
           fi
-          nr_httponly=$(grep -ciE ";[ 	]*httponly([ 	]*;|[ 	]*${cr}?$)" "$TMPFILE")
+          nr_httponly=$(grep -ciE ";[[:blank:]]*httponly([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
           if [[ $nr_httponly -eq 0 ]]; then
                pr_svrty_medium "$negative_word"
           else
