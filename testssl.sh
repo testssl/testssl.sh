@@ -3686,6 +3686,7 @@ sub_nsc_cookie_check() {
 run_cookie_flags() {     # ARG1: Path
      local -i nr_cookies
      local -i nr_httponly nr_secure
+     local cr=$'\r'
      local negative_word
      local msg302="" msg302_=""
      local spaces="                              "
@@ -3718,27 +3719,31 @@ run_cookie_flags() {     # ARG1: Path
           else
                negative_word="NOT"
           fi
-          nr_secure=$(grep -iac secure $TMPFILE)
-          case $nr_secure in
-               0) pr_svrty_medium "$negative_word" ;;
-               [123456789]) pr_svrty_good "$nr_secure/$nr_cookies";;
-          esac
+          # Match the attribute at its position (RFC 6265 ignores Secure/HttpOnly values);
+          # one CR allowed only before EOL, as sanitze_http_header() keeps CRLF.
+          nr_secure=$(grep -aciE ";[[:blank:]]*secure[[:blank:]]*(=[^;${cr}]*)?([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
+          if [[ $nr_secure -eq 0 ]]; then
+               pr_svrty_medium "$negative_word"
+          else
+               pr_svrty_good "$nr_secure/$nr_cookies"
+          fi
           out " secure, "
           if [[ $nr_cookies -eq $nr_secure ]]; then
                fileout "cookie_secure" "OK" "All ($nr_cookies) at \"$1\" marked as secure"
           else
                fileout "cookie_secure" "INFO" "$nr_secure/$nr_cookies at \"$1\" marked as secure"
           fi
-          nr_httponly=$(grep -cai httponly $TMPFILE)
-          case $nr_httponly in
-               0) pr_svrty_medium "$negative_word" ;;
-               [123456789]) pr_svrty_good "$nr_httponly/$nr_cookies";;
-          esac
+          nr_httponly=$(grep -aciE ";[[:blank:]]*httponly[[:blank:]]*(=[^;${cr}]*)?([[:blank:]]*;|[[:blank:]]*${cr}?$)" "$TMPFILE")
+          if [[ $nr_httponly -eq 0 ]]; then
+               pr_svrty_medium "$negative_word"
+          else
+               pr_svrty_good "$nr_httponly/$nr_cookies"
+          fi
           out " HttpOnly"
           if [[ $nr_cookies -eq $nr_httponly ]]; then
                fileout "cookie_httponly" "OK" "All ($nr_cookies) at \"$1\" marked as HttpOnly$msg302_"
           else
-               fileout "cookie_httponly" "INFO" "$nr_secure/$nr_cookies at \"$1\" marked as HttpOnly$msg302_"
+               fileout "cookie_httponly" "INFO" "$nr_httponly/$nr_cookies at \"$1\" marked as HttpOnly$msg302_"
           fi
           outln "$msg302"
           allcookies="$(awk '/[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]:/ { print $2 }' "$TMPFILE")"
