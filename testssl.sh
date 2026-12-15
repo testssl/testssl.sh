@@ -878,14 +878,16 @@ filter_printable() {
 # (and so closes stdin) once file $1 contains pattern $2, or once $1 is non-empty if $2 is empty, or after
 # $3 tenths of a second. With $3=0 it returns immediately, like </dev/null.
 hold_stdin() {
-     local file="$1" pattern="$2"
+     local file="$1" pattern="$2" content=""
+     local LC_ALL=C
      local -i max_tenths="$3" i
 
      for ((i=0; i<max_tenths; i++)); do
           if [[ -z "$pattern" ]]; then
                [[ -s "$file" ]] && return 0
-          else
-               grep -aq "$pattern" "$file" 2>/dev/null && return 0
+          elif [[ -r "$file" ]]; then
+               content=$(<"$file") 2>/dev/null
+               [[ "$content" =~ $pattern ]] && return 0
           fi
           sleep 0.1
      done
