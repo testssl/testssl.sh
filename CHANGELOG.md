@@ -11,6 +11,7 @@
 * Bump SSLlabs rating guide to 2009r
 * Check for Opossum vulnerability
 * Add NSC cookie detection and vServer "decryption" (hello Caesar and XOR)
+* Add DNSSEC validation for A/AAAA records
 * `--phone-out` checks the HSTS preload list on https://hstspreload.org/
 * Generic `--no-<check>` switch to omit individual checks, e.g.  `--no-robot` or `--no-headers`
 * Enable IPv6 automagically, i.e. if target via IPv6 is reachable just (also) scan it
