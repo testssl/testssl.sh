@@ -9604,7 +9604,7 @@ certificate_info() {
      local cn_finding trustfinding trustfinding_nosni
      local cnok="OK"
      local expfinding expok="OK"
-     local -i ret=0 tmp=0
+     local -i ret=0
      local json_postfix=""                   # string to place at the end of JSON IDs when there is more than one certificate
      local jsonID=""                         # string to place at beginning of JSON IDs
      local json_rating json_msg
@@ -9622,7 +9622,6 @@ certificate_info() {
      local first=true
      local badocsp=1
      local len_cert_serial=0
-     local avoid_complaints="^(1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9)$"
 
      if [[ $number_of_certificates -gt 1 ]]; then
           [[ $certificate_number -eq 1 ]] && outln
@@ -10530,6 +10529,8 @@ certificate_info() {
      out "$indent"; pr_bold " OCSP must staple extension   ";
      must_staple "$json_postfix" "$provides_stapling" "$cert_txt"
 
+     local tmp="${URI#*//}"
+     local avoid_complaints="^(1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9)$"
      out "$indent"; pr_bold " DNS CAA RR"; out " (experimental)    "
      jsonID="DNS_CAArecord"
      if [[ ! $tmp =~ [a-zA-Z] ]] && [[ ! $tmp =~ $avoid_complaints ]]; then
@@ -10540,9 +10541,9 @@ certificate_info() {
           caa=""
           while [[ -z "$caa" ]] &&  [[ -n "$caa_node" ]]; do
                [[ $caa_node =~ '.'$ ]] || caa_node+="."     # force FQDN to prevent dig search-domain expansion
-               caa="$(get_caa_rr_record $caa_node)"
+               caa="$(get_caa_rrecord $caa_node)"
                tmp=${PIPESTATUS[@]}
-               [[ $DEBUG -ge 4 ]] && echo "get_caa_rr_record: $tmp"
+               [[ $DEBUG -ge 4 ]] && echo "get_caa_rrecord: $tmp"
                caa_node=${caa_node#*.}
           done
           if [[ -n "$caa" ]]; then
