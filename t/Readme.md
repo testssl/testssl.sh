@@ -12,3 +12,8 @@ template. The latter is newer and code is cleaner.
 
 * `03_debug.t.DISABLED` is a handy tool when the runner is not in line with checks outside github. It provides debugging means
 * IPv6 was (status 2025) not allowed, thus the file `11_baseline_ipv6_http.t.DISABLED` which can be renamed if that will change.
+
+### Running tests concurrently
+
+Use `prove -jN --timer -v t` from the repository root, replacing `N` with the
+desired concurrency. For example, `-j8` allows up to eight test files to run at once.

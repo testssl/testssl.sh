@@ -7,14 +7,16 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use Data::Dumper;
 use Text::Diff;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 my $prg="./testssl.sh";
 my $check2run="--protocols --std --server-preference --fs --header --vulnerable --ids-friendly --phone-out --client-simulation -q --ip=one --color 0 --csvfile";
-my $csvfile="tmp.csv";
-my $csvfile2="tmp2.csv";
+my $csvfile="$report_dir/tmp.csv";
+my $csvfile2="$report_dir/tmp2.csv";
 my $cat_csvfile="";
 my $cat_csvfile2="";
 my $uri="google.com";
@@ -38,7 +40,7 @@ unlink $csvfile2;
 if ( $os eq "linux" ){
      # Comparison ~/bin/openssl.Linux.x86_64
      printf "\n%s\n", "Test with supplied openssl against \"$uri\" and save it";
-     @args="$prg $check2run $csvfile $uri >/dev/null";
+     @args="$prg $check2run \"$csvfile\" $uri >/dev/null";
 } elsif ( $os eq "darwin" ){
      # MacOS silicon doesn't have ~/bin/openssl.Darwin.arm64 binary so we use the
      # homebrew version which was moved to /opt/homebrew/bin/openssl.NOPE in
@@ -48,11 +50,11 @@ if ( $os eq "linux" ){
      # /opt/homebrew/bin/openssl or just leave this thing
      if ( -x "/opt/homebrew/bin/openssl.NOPE" ) {
           printf "\n%s\n", "Test with homebrew's openssl 3.5.x against \"$uri\" and save it";
-          @args="$prg $check2run $csvfile --openssl /opt/homebrew/bin/openssl.NOPE $uri >/dev/null";
+          @args="$prg $check2run \"$csvfile\" --openssl /opt/homebrew/bin/openssl.NOPE $uri >/dev/null";
      }
      elsif ( -x "/opt/homebrew/bin/openssl" ) {
           printf "\n%s\n", "Test with homebrew's openssl 3.5.x against \"$uri\" and save it";
-          @args="$prg $check2run $csvfile --openssl /opt/homebrew/bin/openssl $uri >/dev/null";
+          @args="$prg $check2run \"$csvfile\" --openssl /opt/homebrew/bin/openssl $uri >/dev/null";
      }
      else {
           die ("No alternative version to LibreSSL found");
@@ -64,12 +66,12 @@ system("@args") == 0
 
 # 2 (LibreSSL in case of MacOS, /usr/bin/openssl for Linux)
 printf "\n%s\n", "Test with $distro_openssl against \"$uri\" and save it";
-@args="$prg $check2run $csvfile2 --openssl=$distro_openssl $uri >/dev/null";
+@args="$prg $check2run \"$csvfile2\" --openssl=$distro_openssl $uri >/dev/null";
 system("@args") == 0
      or die ("FAILED: \"@args\" ");
 
-$cat_csvfile  = `cat $csvfile`;
-$cat_csvfile2 = `cat $csvfile2`;
+$cat_csvfile  = `cat "$csvfile"`;
+$cat_csvfile2 = `cat "$csvfile2"`;
 
 # Filter for changes that are allowed to occur
 $cat_csvfile  =~ s/HTTP_clock_skew.*\n//g;
@@ -125,8 +127,8 @@ $diff = diff \$cat_csvfile, \$cat_csvfile2;
 ok( $cat_csvfile eq $cat_csvfile2, "Check whether CSV outputs match" ) or
      diag ("\n%s\n", "$diff");
 
-unlink "tmp.csv";
-unlink "tmp2.csv";
+unlink $csvfile;
+unlink $csvfile2;
 
 $tests++;
 done_testing($tests);
