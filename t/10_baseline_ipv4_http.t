@@ -9,10 +9,12 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use Data::Dumper;
 use JSON;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 my $prg="./testssl.sh";
 my $json_file="";
 my $check2run="-p -s -P --fs -S -h -U -q --ip=one --color 0 --jsonfile";
@@ -34,7 +36,7 @@ STDOUT->autoflush(1);
 die "Unable to open $prg" unless -f $prg;
 
 # Provide proper start conditions
-$json_file="tmp.json";
+$json_file="$report_dir/tmp.json";
 unlink $json_file;
 
 # Title
@@ -42,7 +44,7 @@ printf "\n%s\n", "Baseline unit test IPv4 against \"$uri\"";
 
 
 # run the check
-$terminal_out = `$prg $check2run $json_file $uri 2>&1`;
+$terminal_out = `$prg $check2run "$json_file" $uri 2>&1`;
 $json_string = json($json_file);
 
 
@@ -56,7 +58,7 @@ $tests++;
 
 #3
 unlink $json_file;
-$terminal_out = `$prg --ssl-native $check2run $json_file $uri 2>&1`;
+$terminal_out = `$prg --ssl-native $check2run "$json_file" $uri 2>&1`;
 $json_string = json($json_file);
 check_no_match($terminal_out, $openssl_errors, "via (builtin) OpenSSL, checking terminal output");
 $tests++;
@@ -101,7 +103,10 @@ printf "\n\n";
 
 sub json {
 	my $file = shift;
-	my $content = `cat $file`;
+	open my $fh, "<", $file or die "Unable to open $file: $!";
+	local $/;
+	my $content = <$fh>;
+	close $fh;
 	from_json($content);
 	return $content;
 }
