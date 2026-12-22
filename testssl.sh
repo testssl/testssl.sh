@@ -3569,7 +3569,7 @@ run_rp_banner() {
                     out "$spaces"
                fi
                emphasize_stuff_in_headers "$line"
-               rp_banners="${rp_banners}${line}"
+               rp_banners+="${rp_banners:+, }${line}"
           done < $TMPFILE
           fileout "$jsonID" "INFO" "$rp_banners" "$cve" "$cwe"
      fi
