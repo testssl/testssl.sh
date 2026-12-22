@@ -36,7 +36,7 @@ linked OpenSSL binaries for major operating systems are supplied in `./bin/`.
 
 `testssl.sh URI` as the default invocation does the so-called default run which does a number of checks and puts out the results colorized (ANSI and termcap) on the screen. It does every check listed below except `-E` which are (order of appearance):
 
-0) displays a banner (see below), does a DNS lookup also for further IP addresses and does for the returned IP address a reverse lookup. Also the so called DNS HTTPS record is being queried and displayed (for the first IP only). Last but not least a service check is being done.
+0) displays a banner (see below), does a DNS lookup also for further IP addresses and does for the returned IP address a reverse lookup. Also the so called DNS HTTPS record is being queried and displayed, followed by  a DNSSEC validation of the currently tested A / AAAA record. Last but not least a service check is being done.
 
 1) SSL/TLS protocol check plus QUIC and ALPN check
 
@@ -137,6 +137,8 @@ The same can be achieved by setting the environment variable `WARNINGS`.
 
 `--openssl <path_to_openssl>` testssl.sh tries first very hard to find the binary supplied (where the tree of testssl.sh resides, from the directory where testssl.sh has been started from, etc.). If all that doesn't work it falls back to openssl supplied from the OS (`$PATH`). With this option you can point testssl.sh to your binary of choice and override any internal magic to find the openssl binary. (Environment preset via `OPENSSL=<path_to_openssl>`). Depending on your test parameters it could be faster to pick the OpenSSL version which has a bigger overlap in terms of ciphers protocols with the target. Also, when testing a modern server, OpenSSL 3.X is faster than older OpenSSL versions, or on MacOS 18, as opposed to the provided LibreSSL version.
 
+`--delv <path_to_delv>` `delv` is binary from ISC bind and is being used for DNSSEC validation. Unfortunately on MacOS Apple decided to build that without crypto support. This option gives you for these kind of circumstances the possibility to use delv from different path. Normally `$PATH` is used.
+
 
 ### TUNING OPTIONS
 
@@ -156,7 +158,7 @@ The same can be achieved by setting the environment variable `WARNINGS`.
 
 `--add-ca <CAfile>` enables you to add your own CA(s) in PEM format for trust chain checks. `CAfile` can be a directory containing files with a \.pem extension, a single file or multiple files as a comma separated list of root CAs. Quote the argument when a file or directory name contains spaces, for example `--add-ca "/path/to/Company Root CA.pem,/path/to/Other Root CA.pem"`. Commas separate filenames and cannot be part of an individual filename. Internally they will be added during runtime to all CA stores. This is (only) useful for internal hosts whose certificates are issued by internal CAs. Alternatively ADDTL_CA_FILES is the environment variable for this.
 
-`--rating-only` makes testssl.sh do the bare minimum to allow rating to succeed. See RATING for more
+`--rating-only` makes testssl.sh do the bare minimum to allow rating to succeed. See RATING for more.
 
 ### SINGLE CHECK OPTIONS
 
