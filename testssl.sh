@@ -6212,8 +6212,8 @@ run_protocols() {
      pr_bold " TLS 1.2    ";
      jsonID="TLS1_2"
      case $ret_val_tls12 in
-          0)   prln_svrty_best "offered (OK)"
-               fileout "$jsonID" "OK" "offered"
+          0)   outln "offered (OK)"
+               fileout "$jsonID" "INFO" "offered"
                if "$using_sockets" || "$HAS_TLS12"; then
                     latest_supported="0303"
                     latest_supported_string="TLSv1.2"
@@ -6567,13 +6567,24 @@ listciphers() {
      tls13_ciphers="${tls13_supported_ciphers:1}"
 
      "$HAS_SECLEVEL" && [[ -n "$ciphers" ]] && ciphers="@SECLEVEL=0:$1"
+     if [[ "$options" =~ -no_ssl2 ]]; then
+          if "$HAS_SSL2"; then
+               options="${options//-no_ssl2 /-tls1 }"
+          else
+               options="${options//-no_ssl2 /}"
+          fi
+     fi
      ! "$HAS_TLS1" && options="${options//-tls1 /}"
      if "$HAS_CIPHERSUITES"; then
-          $OPENSSL ciphers $OSSL_CIPHERS_S $options -ciphersuites "$tls13_ciphers" "$ciphers" &>$TMPFILE
-     elif [[ -n "$tls13_ciphers" ]]; then
+          if [[ -n "$ciphers" ]]; then
+               $OPENSSL ciphers $OSSL_CIPHERS_S $options -ciphersuites "$tls13_ciphers" "$ciphers" &>$TMPFILE
+          else
+               $OPENSSL ciphers $OSSL_CIPHERS_S $options -tls1_3 -ciphersuites "$tls13_ciphers" &>$TMPFILE
+          fi
+     elif [[ -n "$ciphers" ]] && [[ -n "$tls13_ciphers" ]]; then
           $OPENSSL ciphers $OSSL_CIPHERS_S $options "$tls13_ciphers:$ciphers" &>$TMPFILE
      else
-          $OPENSSL ciphers $OSSL_CIPHERS_S $options "$ciphers" &>$TMPFILE
+          $OPENSSL ciphers $OSSL_CIPHERS_S $options "$tls13_ciphers$ciphers" &>$TMPFILE
      fi
      ret=$?
      debugme cat $TMPFILE
@@ -6610,7 +6621,7 @@ sub_cipherlists() {
      jsonID="${jsonID}_$5"
 
      if "$using_sockets" || listciphers "$1" "$2" $proto; then
-          if ! "$using_sockets" || { "$FAST" && listciphers "$1" "$2" -tls1; }; then
+          if ! "$using_sockets" || { "$FAST" && listciphers "$1" "$2" -no_ssl2; }; then
                for proto in -no_ssl2 -tls1_2 -tls1_1 -tls1 -ssl3; do
                     if [[ "$proto" == -tls1_2 ]]; then
                          # If $OPENSSL doesn't support TLSv1.3 or if no TLSv1.3
@@ -6623,8 +6634,13 @@ sub_cipherlists() {
                          sclient_supported "$proto" || continue
                          "$FAST" && continue
                          [[ $(has_server_protocol "${proto:1}") -eq 1 ]] && continue
+                         [[ -z "$1" ]] && continue
                     fi
-                    $OPENSSL s_client $(s_client_options "-cipher $1 -ciphersuites '$2' $BUGS $STARTTLS -connect $NODEIP:$PORT $PROXY $SNI $proto") 2>$ERRFILE >$TMPFILE </dev/null
+                    if [[ "$proto" == -no_ssl2 ]] && [[ -z "$1" ]]; then
+                         $OPENSSL s_client $(s_client_options "-tls1_3 -ciphersuites '$2' $BUGS $STARTTLS -connect $NODEIP:$PORT $PROXY $SNI") 2>$ERRFILE >$TMPFILE </dev/null
+                    else
+                         $OPENSSL s_client $(s_client_options "-cipher $1 -ciphersuites '$2' $BUGS $STARTTLS -connect $NODEIP:$PORT $PROXY $SNI $proto") 2>$ERRFILE >$TMPFILE </dev/null
+                    fi
                     sclient_connect_successful $? $TMPFILE
                     sclient_success=$?
                     debugme cat $ERRFILE
@@ -6638,7 +6654,7 @@ sub_cipherlists() {
                     [[ $(has_server_protocol "$proto") -eq 1 ]] && continue
                     cipherlist="$(strip_inconsistent_ciphers "$proto" ", $6")"
                     cipherlist="${cipherlist:2}"
-                    if [[ -n "$cipherlist" ]] && [[ "$cipherlist" != 00,ff ]]; then
+                    if [[ -n "$cipherlist" ]] && [[ "$cipherlist" != 00,ff ]] && [[ "$cipherlist" != 00,FF ]]; then
                          tls_sockets "$proto" "$cipherlist"
                          sclient_success=$?
                          [[ $sclient_success -eq 2 ]] && sclient_success=0
@@ -6780,7 +6796,7 @@ run_cipherlists() {
      local ossl_tdes_ciphers tdes_ciphers sslv2_tdes_ciphers
      local ossl_obsoleted_ciphers obsoleted_ciphers
      local ossl_good_ciphers good_ciphers
-     local ossl_strong_ciphers ossl_strong_ciphersuites strong_ciphers
+     local ossl_strong_ciphersuites strong_ciphers
      local cwe="CWE-327"
      local cwe2="CWE-310"
      local cve=""
@@ -6826,14 +6842,13 @@ run_cipherlists() {
      "$SERVER_SIZE_LIMIT_BUG" || obsoleted_ciphers="${obsoleted_ciphers}, C0,64, C0,65, 00,80, 00,81, FF,01, FF,02, FF,03, FF,85"
      obsoleted_ciphers="${obsoleted_ciphers}, 00,FF"
 
-     ossl_good_ciphers='AESGCM:CHACHA20:CamelliaGCM:AESCCM:ARIAGCM:!kEECDH:!kEDH:!kDHE:!kDHEPSK:!kECDHEPSK:!aNULL'
-     # grep AEAD etc/cipher-mapping.txt | grep -Ev 'Au=None|TLS_ECDHE|TLS_DHE|TLS_PSK_DHE|TLSv1.3'
-     good_ciphers="00,9C, 00,9D, 00,A0, 00,A1, 00,A4, 00,A5, 00,A8, 00,A9, 00,AC, 00,AD, C0,2D, C0,2E, C0,31, C0,32, C0,50, C0,51, C0,54, C0,55, C0,58, C0,59, C0,5E, C0,5F, C0,62, C0,63, C0,6A, C0,6B, C0,6E, C0,6F, C0,7A, C0,7B, C0,7E, C0,7F, C0,82, C0,83, C0,88, C0,89, C0,8C, C0,8D, C0,8E, C0,8F, C0,92, C0,93, C0,9C, C0,9D, C0,A0, C0,A1, C0,A4, C0,A5, C0,A8, C0,A9, CC,AB, CC,AE, 00,FF"
+     ossl_good_ciphers='AESGCM:CHACHA20:CamelliaGCM:AESCCM:ARIAGCM:!aNULL'
+     # grep -E 'AEAD|CECPQ1' etc/cipher-mapping.txt | grep -Ev 'Au=None|TLSv1.3'
+     good_ciphers="00,9E, 00,9F, 00,A2, 00,A3, 00,AA, 00,AB, C0,2B, C0,2C, C0,2F, C0,30, C0,52, C0,53, C0,56, C0,57, C0,5C, C0,5D, C0,60, C0,61, C0,6C, C0,6D, C0,7C, C0,7D, C0,80, C0,81, C0,86, C0,87, C0,8A, C0,8B, C0,90, C0,91, C0,9E, C0,9F, C0,A2, C0,A3, C0,A6, C0,A7, C0,AA, C0,AB, C0,AC, C0,AD, C0,AE, C0,AF, CC,13, CC,14, CC,15, CC,A8, CC,A9, CC,AA, CC,AC, CC,AD, 00,9C, 00,9D, 00,A0, 00,A1, 00,A4, 00,A5, 00,A8, 00,A9, 00,AC, 00,AD, C0,2D, C0,2E, C0,31, C0,32, C0,50, C0,51, C0,54, C0,55, C0,58, C0,59, C0,5E, C0,5F, C0,62, C0,63, C0,6A, C0,6B, C0,6E, C0,6F, C0,7A, C0,7B, C0,7E, C0,7F, C0,82, C0,83, C0,88, C0,89, C0,8C, C0,8D, C0,8E, C0,8F, C0,92, C0,93, C0,9C, C0,9D, C0,A0, C0,A1, C0,A4, C0,A5, C0,A8, C0,A9, CC,AB, CC,AE, 16,B7, 16,B8, 16,B9, 16,BA, 00,FF"
 
-     ossl_strong_ciphers='AESGCM:CHACHA20:CamelliaGCM:AESCCM:ARIAGCM:!kPSK:!kRSAPSK:!kRSA:!kDH:!kECDH:!aNULL'
      ossl_strong_ciphersuites="TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_CCM_SHA256:TLS_AES_128_CCM_8_SHA256:TLS_SM4_GCM_SM3:TLS_SM4_CCM_SM3"
-     # grep AEAD etc/cipher-mapping.txt | grep -E 'TLS_ECDHE|TLS_DHE|TLS_PSK_DHE|TLSv1.3'
-     strong_ciphers="00,9E, 00,9F, 00,A2, 00,A3, 00,AA, 00,AB, 00,C6, 00,C7, 13,01, 13,02, 13,03, 13,04, 13,05, 16,B7, 16,B8, 16,B9, 16,BA, C0,2B, C0,2C, C0,2F, C0,30, C0,52, C0,53, C0,56, C0,57, C0,5C, C0,5D, C0,60, C0,61, C0,6C, C0,6D, C0,7C, C0,7D, C0,80, C0,81, C0,86, C0,87, C0,8A, C0,8B, C0,90, C0,91, C0,9E, C0,9F, C0,A2, C0,A3, C0,A6, C0,A7, C0,AA, C0,AB, C0,AC, C0,AD, C0,AE, C0,AF, CC,13, CC,14, CC,15, CC,A8, CC,A9, CC,AA, CC,AC, CC,AD, 00,FF"
+     # grep AEAD etc/cipher-mapping.txt | grep -E 'TLSv1.3'
+     strong_ciphers="00,C6, 00,C7, 13,01, 13,02, 13,03, 13,04, 13,05, 00,FF"
 
      # argv[1]: non-TLSv1.3 cipher list to test in OpenSSL syntax
      # argv[2]: TLSv1.3 cipher list to test in OpenSSL syntax
@@ -6846,21 +6861,21 @@ run_cipherlists() {
      # argv[9]: CVE
      # argv[10]: CWE
 
-     sub_cipherlists "$ossl_null_ciphers"      "$ossl_null_ciphersuites" " NULL ciphers (no encryption)                    "     1 "NULL"      "$null_ciphers"    "$sslv2_null_ciphers"   "$using_sockets" "$cve" "$cwe"
+     sub_cipherlists "$ossl_null_ciphers"      "$ossl_null_ciphersuites" " NULL ciphers (no encryption)                "     1 "NULL"      "$null_ciphers"    "$sslv2_null_ciphers"   "$using_sockets" "$cve" "$cwe"
      ret=$?
-     sub_cipherlists "$ossl_anon_ciphers"      "" " Anonymous NULL Ciphers (no authentication)      "     1 "aNULL"     "$anon_ciphers"    "$sslv2_anon_ciphers"   "$using_sockets" "$cve" "$cwe"
+     sub_cipherlists "$ossl_anon_ciphers"      "" " Anonymous NULL Ciphers (no authentication)  "     1 "aNULL"     "$anon_ciphers"    "$sslv2_anon_ciphers"   "$using_sockets" "$cve" "$cwe"
      ret=$((ret + $?))
-     sub_cipherlists "$ossl_exp_ciphers"       "" " Export ciphers (w/o ADH+NULL)                   "     1 "EXPORT"    "$exp_ciphers"     "$sslv2_exp_ciphers"    "$using_sockets" "$cve" "$cwe"
+     sub_cipherlists "$ossl_exp_ciphers"       "" " Export ciphers (w/o ADH+NULL)               "     1 "EXPORT"    "$exp_ciphers"     "$sslv2_exp_ciphers"    "$using_sockets" "$cve" "$cwe"
      ret=$((ret + $?))
-     sub_cipherlists "$ossl_low_ciphers"       "" " LOW: 64 Bit + DES, RC[2,4], MD5 (w/o export)    "     2 "LOW"       "$low_ciphers"     "$sslv2_low_ciphers"    "$using_sockets" "$cve" "$cwe"
+     sub_cipherlists "$ossl_low_ciphers"       "" " LOW: 64 Bit + DES, RC[2,4], MD5 (w/o export)"     2 "LOW"       "$low_ciphers"     "$sslv2_low_ciphers"    "$using_sockets" "$cve" "$cwe"
      ret=$((ret + $?))
-     sub_cipherlists "$ossl_tdes_ciphers"      "" " Triple DES Ciphers / IDEA                       "     3 "3DES_IDEA" "$tdes_ciphers"    "$sslv2_tdes_ciphers"   "$using_sockets" "$cve" "$cwe2"
+     sub_cipherlists "$ossl_tdes_ciphers"      "" " Triple DES Ciphers / IDEA                   "     3 "3DES_IDEA" "$tdes_ciphers"    "$sslv2_tdes_ciphers"   "$using_sockets" "$cve" "$cwe2"
      ret=$((ret + $?))
-     sub_cipherlists "$ossl_obsoleted_ciphers" "" " Obsoleted CBC ciphers (AES, ARIA etc.)          "     4 "OBSOLETED"   "$obsoleted_ciphers"  ""                   "$using_sockets" "$cve" "$cwe2"
+     sub_cipherlists "$ossl_obsoleted_ciphers" "" " Obsoleted CBC ciphers (AES, ARIA etc.)      "     4 "OBSOLETED"   "$obsoleted_ciphers"  ""                   "$using_sockets" "$cve" "$cwe2"
      ret=$((ret + $?))
-     sub_cipherlists "$ossl_good_ciphers"      "" " Strong encryption (AEAD ciphers) with no FS     "     6 "STRONG_NOFS"      "$good_ciphers"     ""                     "$using_sockets" ""      ""
+     sub_cipherlists "$ossl_good_ciphers"      "" " Strong TLSv1.2 encryption (AEAD ciphers)    "     5 "STRONG_TLS12"      "$good_ciphers"     ""                     "$using_sockets" ""      ""
      ret=$((ret + $?))
-     sub_cipherlists "$ossl_strong_ciphers" "$ossl_strong_ciphersuites" " Forward Secrecy strong encryption (AEAD ciphers)"    7 "STRONG_FS"     "$strong_ciphers"   ""                     "$using_sockets" ""      ""
+     sub_cipherlists "" "$ossl_strong_ciphersuites" " Forward Secrecy strong TLSv1.3 encryption   "    7 "STRONG_FS"     "$strong_ciphers"   ""                     "$using_sockets" ""      ""
      ret=$((ret + $?))
 
      outln
@@ -6896,9 +6911,6 @@ pr_dh_quality() {
      elif [[ "$bits" -le 1280 ]]; then
           pr_svrty_medium "$string"
           return 3
-     elif [[ "$bits" -ge 2048 ]]; then
-          pr_svrty_good "$string"
-          return 6
      else
           out "$string"
           return 5
@@ -6928,12 +6940,8 @@ pr_ecdh_quality() {
           pr_svrty_high "$string"
      elif [[ "$bits" -le 163 ]]; then
           pr_svrty_medium "$string"
-     elif [[ "$bits" -le 193 ]]; then   # hmm, according to https://wiki.openssl.org/index.php/Elliptic_Curve_Cryptography it should ok
-          pr_svrty_low "$string"        # but openssl removed it https://github.com/testssl/testssl.sh/issues/299#issuecomment-220905416
-     elif [[ "$bits" -le 224 ]]; then
-          out "$string"
-     elif [[ "$bits" -gt 224 ]]; then
-          pr_svrty_good "$string"
+     elif [[ "$bits" -lt 384 ]]; then
+          pr_svrty_low "$string"
      else
           out "$string"
      fi
@@ -7040,8 +7048,8 @@ get_cipher_quality() {
                          return 2
                          ;;
                     AES256-GCM-SHA384|AES128-GCM-SHA256|AES256-CCM*|AES128-CCM*|ARIA256-GCM-SHA384|ARIA128-GCM-SHA256)
-                         # RSA kx and e.g. GCM isn't certainly the best
-                         return 6
+                         # (pre-TLSv1.3) cipher suites that do not support PQ key exchange are not the best
+                         return 5
                          ;;
                     *CBC3*|*3DES*|*IDEA*)
                          return 3
@@ -7051,11 +7059,11 @@ get_cipher_quality() {
                          ;;
                     PSK-*GCM*|PSK-*CCM*|RSA-PSK-*GCM*|RSA-PSK-CHACHA20-POLY1305|PSK-CHACHA20-POLY1305)
                          # PSK kx and e.g. GCM isn't certainly the best
-                         return 6
+                         return 5
                          ;;
-                    DH-*GCM*|ECDH-*GCM*)
-                         # static DH or ECDH kx and GCM isn't certainly the best
-                         return 6
+                    DH-*GCM*|ECDH-*GCM*|DHE-*|ECDHE-*)
+                         # (pre-TLSv1.3) cipher suites that do not support PQ key exchange are not the best
+                         return 5
                          ;;
                     *GCM*|*CCM*|*CHACHA20*)
                          return 7
@@ -7093,9 +7101,9 @@ get_cipher_quality() {
           *CBC*|*GOST*)
                return 4
                ;;
-          TLS_RSA_*|TLS_DH_*|TLS_ECDH_*|TLS_PSK_WITH_*)
-               # RSA, or static DH, ECDH, or PSK kx and e.g. GCM isn't certainly the best
-               return 6
+          TLS_RSA_*|TLS_DH_*|TLS_ECDH_*|TLS_ECDHE_*|TLS_DHE_*|TLS_PSK_*|TLS_CECPQ1_*)
+               # (pre-TLSv1.3) cipher suites that do not support PQ key exchange are not the best
+               return 5
                ;;
           *GCM*|*CCM*|*CHACHA20*)
                return 7
@@ -9703,16 +9711,16 @@ certificate_info() {
                fileout "${jsonID}${json_postfix}" "INFO" "SHA224 with RSA"
                ;;
           sha256WithRSAEncryption)
-               prln_svrty_good "SHA256 with RSA"
-               fileout "${jsonID}${json_postfix}" "OK" "SHA256 with RSA"
+               outln "SHA256 with RSA"
+               fileout "${jsonID}${json_postfix}" "INFO" "SHA256 with RSA"
                ;;
           sha384WithRSAEncryption)
-               prln_svrty_good "SHA384 with RSA"
-               fileout "${jsonID}${json_postfix}" "OK" "SHA384 with RSA"
+               outln "SHA384 with RSA"
+               fileout "${jsonID}${json_postfix}" "INFO" "SHA384 with RSA"
                ;;
           sha512WithRSAEncryption)
-               prln_svrty_good "SHA512 with RSA"
-               fileout "${jsonID}${json_postfix}" "OK" "SHA512 with RSA"
+               outln "SHA512 with RSA"
+               fileout "${jsonID}${json_postfix}" "INFO" "SHA512 with RSA"
                ;;
           ecdsa-with-SHA1)
                prln_svrty_medium "ECDSA with SHA1"
@@ -9720,20 +9728,20 @@ certificate_info() {
                set_grade_cap "T" "Uses SHA1 algorithm"
                ;;
           ecdsa-with-SHA224)
-               outln "ECDSA with SHA224"
-               fileout "${jsonID}${json_postfix}" "INFO" "ECDSA with SHA224"
+               prln_svrty_low "ECDSA with SHA224"
+               fileout "${jsonID}${json_postfix}" "LOW" "ECDSA with SHA224"
                ;;
           ecdsa-with-SHA256)
-               prln_svrty_good "ECDSA with SHA256"
-               fileout "${jsonID}${json_postfix}" "OK" "ECDSA with SHA256"
+               prln_svrty_low "ECDSA with SHA256"
+               fileout "${jsonID}${json_postfix}" "LOW" "ECDSA with SHA256"
                ;;
           ecdsa-with-SHA384)
-               prln_svrty_good "ECDSA with SHA384"
-               fileout "${jsonID}${json_postfix}" "OK" "ECDSA with SHA384"
+               outln "ECDSA with SHA384"
+               fileout "${jsonID}${json_postfix}" "INFO" "ECDSA with SHA384"
                ;;
           ecdsa-with-SHA512)
-               prln_svrty_good "ECDSA with SHA512"
-               fileout "${jsonID}${json_postfix}" "OK" "ECDSA with SHA512"
+               outln "ECDSA with SHA512"
+               fileout "${jsonID}${json_postfix}" "INFO" "ECDSA with SHA512"
                ;;
           dsaWithSHA1)
                prln_svrty_medium "DSA with SHA1"
@@ -9745,8 +9753,8 @@ certificate_info() {
                fileout "${jsonID}${json_postfix}" "INFO" "DSA with SHA224"
                ;;
           dsa_with_SHA256)
-               prln_svrty_good "DSA with SHA256"
-               fileout "${jsonID}${json_postfix}" "OK" "DSA with SHA256"
+               outln "DSA with SHA256"
+               fileout "${jsonID}${json_postfix}" "INFO" "DSA with SHA256"
                ;;
           rsassaPss)
                cert_sig_hash_algo="$(awk '/Signature Algorithm/ { getline; print $0; exit }' <<< "$cert_txt" | sed 's/^.*Hash Algorithm: //')"
@@ -9761,16 +9769,16 @@ certificate_info() {
                          fileout "${jsonID}${json_postfix}" "INFO" "RSASSA-PSS with SHA224"
                          ;;
                     sha256)
-                         prln_svrty_good "RSASSA-PSS with SHA256"
-                         fileout "${jsonID}${json_postfix}" "OK" "RSASSA-PSS with SHA256"
+                         outln "RSASSA-PSS with SHA256"
+                         fileout "${jsonID}${json_postfix}" "INFO" "RSASSA-PSS with SHA256"
                          ;;
                     sha384)
-                         prln_svrty_good "RSASSA-PSS with SHA384"
-                         fileout "${jsonID}${json_postfix}" "OK" "RSASSA-PSS with SHA384"
+                         outln "RSASSA-PSS with SHA384"
+                         fileout "${jsonID}${json_postfix}" "INFO" "RSASSA-PSS with SHA384"
                          ;;
                     sha512)
-                         prln_svrty_good "RSASSA-PSS with SHA512"
-                         fileout "${jsonID}${json_postfix}" "OK" "RSASSA-PSS with SHA512"
+                         outln "RSASSA-PSS with SHA512"
+                         fileout "${jsonID}${json_postfix}" "INFO" "RSASSA-PSS with SHA512"
                          ;;
                     *)
                          out "RSASSA-PSS with $cert_sig_hash_algo"
@@ -9792,7 +9800,15 @@ certificate_info() {
                fileout "${jsonID}${json_postfix}" "CRITICAL" "MD5"
                set_grade_cap "F" "Supports a insecure signature (MD5)"
                ;;
-          Ed25519|Ed448|ML-DSA*|SLH-DSA*)
+          Ed25519)
+               prln_svrty_low "$cert_sig_algo"
+               fileout "${jsonID}${json_postfix}" "LOW" "$cert_sig_algo"
+               ;;
+          Ed448)
+               outln "$cert_sig_algo"
+               fileout "${jsonID}${json_postfix}" "INFO" "$cert_sig_algo"
+               ;;
+          ML-DSA*|SLH-DSA*)
                prln_svrty_good "$cert_sig_algo"
                fileout "${jsonID}${json_postfix}" "OK" "$cert_sig_algo"
                ;;
@@ -9846,12 +9862,12 @@ certificate_info() {
                elif [[ "$cert_keysize" -le 163 ]]; then
                     pr_svrty_medium "$cert_keysize"
                     json_rating="MEDIUM"; json_msg="$short_keyAlgo $cert_keysize bits"
-               elif [[ "$cert_keysize" -le 224 ]]; then
+               elif [[ "$cert_keysize" -lt 384 ]]; then
+                    pr_svrty_low "$cert_keysize"
+                    json_rating="LOW"; json_msg="$short_keyAlgo $cert_keysize bits"
+               elif [[ "$cert_keysize" -le 533 ]]; then
                     out "$cert_keysize"
                     json_rating="INFO"; json_msg="$short_keyAlgo $cert_keysize bits"
-               elif [[ "$cert_keysize" -le 533 ]]; then
-                    pr_svrty_good "$cert_keysize"
-                    json_rating="OK"; json_msg="$short_keyAlgo $cert_keysize bits"
                else
                     out "keysize: $cert_keysize (not expected, FIXME)"
                     json_rating="DEBUG"; json_msg=" $short_keyAlgo $cert_keysize bits (not expected)"
@@ -9874,13 +9890,9 @@ certificate_info() {
                     pr_svrty_medium "$cert_keysize"
                     out " bits"
                     json_rating="MEDIUM"; json_msg="$short_keyAlgo $cert_keysize bits"
-               elif [[ "$cert_keysize" -le 2048 ]]; then
+               elif [[ "$cert_keysize" -le 4096 ]]; then
                     out "$cert_keysize bits"
                     json_rating="INFO"; json_msg="$short_keyAlgo $cert_keysize bits"
-               elif [[ "$cert_keysize" -le 4096 ]]; then
-                    pr_svrty_good "$cert_keysize"
-                    json_rating="OK"; json_msg="$short_keyAlgo $cert_keysize bits"
-                    out " bits"
                else
                     pr_warning "weird key size: $cert_keysize bits"; out " (could cause compatibility problems)"
                     json_rating="WARN"; json_msg="$short_keyAlgo $cert_keysize bits (Odd)"
@@ -9888,7 +9900,15 @@ certificate_info() {
                fi
 
                set_key_str_score "$short_keyAlgo" "$cert_keysize"
-          elif [[ $cert_key_algo == Ed* ]] || [[ $cert_key_algo == ML-DSA* ]] || [[ $cert_key_algo == SLH-DSA* ]]; then
+          elif [[ $cert_key_algo == Ed25519 ]]; then
+               pr_svrty_low "$cert_key_algo"
+               json_rating="LOW"; json_msg="$short_keyAlgo $cert_key_algo"
+               set_key_str_score "$short_keyAlgo" "$cert_keysize"
+          elif [[ $cert_key_algo == Ed448 ]]; then
+               out "$cert_key_algo"
+               json_rating="INFO"; json_msg="$short_keyAlgo $cert_key_algo"
+               set_key_str_score "$short_keyAlgo" "$cert_keysize"
+          elif [[ $cert_key_algo == ML-DSA* ]] || [[ $cert_key_algo == SLH-DSA* ]]; then
                pr_svrty_good "$cert_key_algo"
                json_rating="OK"; json_msg="$short_keyAlgo $cert_key_algo"
                set_key_str_score "$short_keyAlgo" "$cert_keysize"
@@ -11384,6 +11404,7 @@ run_fs() {
                sclient_success=$?
                [[ $sclient_success -eq 2 ]] && sclient_success=0
           fi
+          [[ $sclient_success -eq 0 ]] && proto="$(get_protocol "$TEMPDIR/$NODEIP.parse_tls_serverhello.txt")"
      else
           debugme echo $nr_supported_ciphers
           debugme echo $(actually_supported_osslciphers $fs_cipher_list "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_CCM_SHA256:TLS_AES_128_CCM_8_SHA256:TLS_SM4_GCM_SM3:TLS_SM4_CCM_SM3")
@@ -11426,6 +11447,7 @@ run_fs() {
                     [[ $sclient_success -eq 0 ]] && [[ $(grep -ac "BEGIN CERTIFICATE" $TMPFILE) -eq 0 ]] && sclient_success=1
                fi
           fi
+          [[ $sclient_success -eq 0 ]] && proto="$(get_protocol "$TMPFILE")"
      fi
 
      if [[ $sclient_success -ne 0 ]]; then
@@ -11437,8 +11459,13 @@ run_fs() {
           outln
           fs_offered=true
           fs_ciphers=""
-          pr_svrty_good " FS is offered (OK) "
-          fileout "$jsonID" "OK" "offered"
+          if [[ "$proto" == TLSv1.3 ]]; then
+               pr_svrty_good " FS is offered (OK) "
+               fileout "$jsonID" "OK" "offered"
+          else
+               out " FS is offered (OK) "
+               fileout "$jsonID" "INFO" "offered"
+          fi
           if "$WIDE"; then
                outln ", ciphers follow (client/browser support is important here) \n"
                neat_header
@@ -11802,13 +11829,14 @@ run_fs() {
           # pr_ecdh_quality() for shortest curve offered.
           if [[ "$low" -le 163 ]]; then
                fileout "${jsonID}_ECDHE_curves" "MEDIUM" "$curves_offered"
-          elif [[ "$low" -le 193 ]]; then
+          elif [[ "$low" -lt 384 ]]; then
                fileout "${jsonID}_ECDHE_curves" "LOW" "$curves_offered"
-          elif [[ "$low" -le 224 ]]; then
-               fileout "${jsonID}_ECDHE_curves" "INFO" "$curves_offered"
           else
-               fileout "${jsonID}_ECDHE_curves" "OK" "$curves_offered"
+               fileout "${jsonID}_ECDHE_curves" "INFO" "$curves_offered"
           fi
+     elif [[ -n "$kems_offered" ]]; then
+          out "None"
+          fileout "${jsonID}_ECDHE_curves" "INFO" "$curves_offered"
      else
           pr_svrty_medium "None"
           fileout "${jsonID}_ECDHE_curves" "MEDIUM" "$curves_offered"
@@ -11905,8 +11933,8 @@ run_fs() {
                fi
                if [[ "$curves_offered" =~ ffdhe ]]; then
                     # ok not to display them in italics:
-                    pr_svrty_good "$curves_offered"
-                    quality=6
+                    out "$curves_offered"
+                    quality=5
                else
                     pr_dh "$curves_offered" "$len_dh_p"
                     quality=$?
