@@ -3665,7 +3665,7 @@ sub_nsc_cookie_check() {
           # "NSC_<name>==<hex>" leaves a leading '=' in the value, get rid of it
           while [[ ${cookievalue:0:1} == "=" ]]; do cookievalue="${cookievalue:1}"; done
           debugme echo $cookiename : $cookievalue
-          [[ $cookiename =~ ^[NSC_] ]] || continue
+          [[ $cookiename =~ ^NSC_ ]] || continue
 
           if [[ $cookievalue =~ ^[0-9a-fA-F]{8}([0-9a-fA-F]{8}).*([0-9a-fA-F]{4})$ ]]; then
                ip_hex="${BASH_REMATCH[1]}"
