@@ -2832,10 +2832,11 @@ run_http_header() {
 
      [[ -n "$HTTP_STATUS_CODE" ]] && out "  $HTTP_STATUS_CODE$msg_thereafter"
      case $HTTP_STATUS_CODE in
-          301|302|307|308)
-               redirect=$(grep -a '^Location' $HEADERFILE | sed 's/Location: //' | tr -d '\r\n')
+          301|302|303|307|308)
+               # Header names (RFC 9110, 5.1) and URI schemes (RFC 3986, 3.1) are case-insensitive
+               redirect=$(grep -ai '^Location:' $HEADERFILE | sed 's/^[^:]*:[[:blank:]]*//' | tr -d '\r\n')
                out ", redirecting to \""; pr_url "$redirect"; out "\""
-               if [[ $redirect =~ http:// ]]; then
+               if [[ $redirect =~ ^[Hh][Tt][Tt][Pp]:// ]]; then
                     pr_svrty_high " -- Redirect to insecure URL (NOT ok)"
                     fileout "insecure_redirect" "HIGH" "Redirect to insecure URL: \"$redirect\""
                fi
@@ -2854,8 +2855,8 @@ run_http_header() {
                fileout "$jsonID" "INFO" "$HTTP_STATUS_CODE$msg_thereafter (\"$URL_PATH\") -- better try another URL"
                ;;
           401)
-               grep -aq "^WWW-Authenticate" $HEADERFILE && out "  "; out "$(strip_lf "$(grep -a "^WWW-Authenticate" $HEADERFILE)")"
-               fileout "$jsonID" "INFO" "$HTTP_STATUS_CODE$msg_thereafter (\"$URL_PATH\") -- $(grep -a "^WWW-Authenticate" $HEADERFILE)"
+               grep -aiq "^WWW-Authenticate" $HEADERFILE && out "  "; out "$(strip_lf "$(grep -ai "^WWW-Authenticate" $HEADERFILE)")"
+               fileout "$jsonID" "INFO" "$HTTP_STATUS_CODE$msg_thereafter (\"$URL_PATH\") -- $(grep -ai "^WWW-Authenticate" $HEADERFILE)"
                ;;
           404)
                out " (Hint: supply a path which doesn't give a \"$HTTP_STATUS_CODE$msg_thereafter\")"
