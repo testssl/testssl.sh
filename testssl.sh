@@ -1222,7 +1222,7 @@ set_key_str_score() {
           elif [[ $size -lt 225 ]] && [[ $KEY_EXCH_SCORE -ge 90 ]]; then
                KEY_EXCH_SCORE=90
           fi
-     elif [[ $type == RSA || $type == DSA || $type == DH ]]; then
+     elif [[ $type == RSA || $type == DSA || $type == DH || $type == DHE ]]; then
           if [[ $size -lt 512 ]] && [[ $KEY_EXCH_SCORE -ge 20 ]]; then
                KEY_EXCH_SCORE=20
           elif [[ $size -lt 1024 ]] && [[ $KEY_EXCH_SCORE -ge 40 ]]; then
