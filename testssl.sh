@@ -23501,14 +23501,9 @@ decode_https_rr_ipv6() {
 }
 
 # key 7 — dohpath: UTF-8 URI template for DNS-over-HTTPS
-#FIXME: likely doesn't work, not tested
 #
-decode_dohpath() {
-     local entry="$1"
-     local -i len="${#entry}"
-     local path=$( hex2ascii "$1" )
-
-     safe_echo "$path (please report this @ github)"
+decode_https_rr_dohpath() {
+     safe_echo "dohpath=\"$(hex2ascii "$1")\""
 }
 
 
