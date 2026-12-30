@@ -23093,7 +23093,7 @@ get_caa_rrecord() {
           #  # len caaflag <more_see_below>                       @ p o s  t e o . d e
           while read hash len line ;do
                if [[ "${line:0:2}" == "00" ]]; then                             # probably the caa flag, always 00, so we don't keep this
-                    len_caa_property=$(printf "%0d" "$((10#${line:2:2}))")      # get len and do type casting, for posteo we have 05 or 09 here as a string
+                    len_caa_property=$(printf "%0d" "$((16#${line:2:2}))")      # get len, it's a hex number: 05 or 09 for posteo, 0C for contactemail
                     len_caa_property=$((len_caa_property*2))                    # =>word! Now get name from 4th and value from 4th+len position...
                     line="${line/ /}"                                           # especially with iodefs there's a blank in the string which we just skip
                     caa_property_name="$(hex2ascii ${line:4:$len_caa_property})"
@@ -23322,7 +23322,7 @@ decode_https_rr_alpn() {
      while (( ptr < len )); do
           [[ -n "$alpn_str" ]] && alpn_str+=","        # add a comma in the >=2 round
           alpn_len=${entry:$ptr:2}
-          alpn_len=$(( (10#$alpn_len) * 2 ))         # also make sure it's a number
+          alpn_len=$(( (16#$alpn_len) * 2 ))         # it's a hex number
 
           ptr=$((ptr + 2))                             # len field is always 2 bytes
           alpn_wire=${entry:$ptr:$alpn_len}
