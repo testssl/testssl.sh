@@ -25,6 +25,7 @@
 * Check for SLH-DSA signatures (draft-reddy-tls-slhdsa)
 * Check for two KEMs in draft-rosomakho-tls-ecdhe-mlkem512 (SecP256r1MLKEM512, MLKEM512X25519)
 * Check for MLKEM1024X448 (draft-preussmattsson-tls-mlkem1024-x448)
+* Rate DSA and the DH groups from RFC 5114 as HIGH as they are disallowed by NIST and should be mitigated immediately
 
 
 ### Features implemented / improvements in 3.2
