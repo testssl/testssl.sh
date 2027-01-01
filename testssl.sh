@@ -6889,6 +6889,9 @@ pr_sigalg_quality() {
 
      if [[ "$sigalg" =~ MD5 ]]; then
           pr_svrty_high "$sigalg"
+     elif [[ "$sigalg" == DSA+* ]]; then
+          # DSA is disallowed by NIST, see certificate_info()
+          pr_svrty_high "$sigalg"
      elif [[ "$sigalg" =~ SHA1 ]]; then
           pr_svrty_low "$sigalg"
      else
@@ -6921,13 +6924,22 @@ pr_dh_quality() {
 
 # prints out dh group=prime and in round brackets DH bits and labels it accordingly
 # arg1: name of dh group, arg2=bit length
+# The groups from RFC 5114 (IKE groups 22, 23 and 24) use FIPS 186-type parameters instead of safe primes. They
+# are labeled HIGH independent of their size as NIST disallows them and they should be "mitigated immediately", see
+#   https://csrc.nist.gov/projects/crypto-transitions/timelines
+#   https://www.cisa.gov/news-events/news/usg-follow-joint-statement-post-quantum-cryptography
 pr_dh() {
      local -i quality=0
 
      pr_italic "$1"
      out " ("
-     pr_dh_quality "$2" "$2 bits"
-     quality=$?
+     if [[ "$1" == RFC5114/* ]]; then
+          pr_svrty_high "$2 bits"
+          quality=2
+     else
+          pr_dh_quality "$2" "$2 bits"
+          quality=$?
+     fi
      out ")"
      return $quality
 }
@@ -9745,18 +9757,22 @@ certificate_info() {
                outln "ECDSA with SHA512"
                fileout "${jsonID}${json_postfix}" "INFO" "ECDSA with SHA512"
                ;;
+          # NIST disallows DSA signatures, independent of hash and key size. According to NSA, CISA, NIST et al. it is among
+          # the most vulnerable algorithms and should be "mitigated immediately", see
+          #   https://csrc.nist.gov/projects/crypto-transitions/timelines
+          #   https://www.cisa.gov/news-events/news/usg-follow-joint-statement-post-quantum-cryptography
           dsaWithSHA1)
-               prln_svrty_medium "DSA with SHA1"
-               fileout "${jsonID}${json_postfix}" "MEDIUM" "DSA with SHA1"
+               prln_svrty_high "DSA with SHA1"
+               fileout "${jsonID}${json_postfix}" "HIGH" "DSA with SHA1"
                set_grade_cap "T" "Uses SHA1 algorithm"
                ;;
           dsa_with_SHA224)
-               outln "DSA with SHA224"
-               fileout "${jsonID}${json_postfix}" "INFO" "DSA with SHA224"
+               prln_svrty_high "DSA with SHA224"
+               fileout "${jsonID}${json_postfix}" "HIGH" "DSA with SHA224"
                ;;
           dsa_with_SHA256)
-               outln "DSA with SHA256"
-               fileout "${jsonID}${json_postfix}" "INFO" "DSA with SHA256"
+               prln_svrty_high "DSA with SHA256"
+               fileout "${jsonID}${json_postfix}" "HIGH" "DSA with SHA256"
                ;;
           rsassaPss)
                cert_sig_hash_algo="$(awk '/Signature Algorithm/ { getline; print $0; exit }' <<< "$cert_txt" | sed 's/^.*Hash Algorithm: //')"
@@ -9884,7 +9900,8 @@ certificate_info() {
                     pr_svrty_critical "$cert_keysize"
                     out " bits"
                     json_rating="CRITICAL"; json_msg="$short_keyAlgo $cert_keysize bits"
-               elif [[ "$cert_keysize" -le 768 ]]; then
+               elif [[ "$cert_keysize" -le 768 ]] || [[ $short_keyAlgo == DSA ]]; then
+                    # DSA is disallowed by NIST for any key size, see signature algorithm above
                     pr_svrty_high "$cert_keysize"
                     out " bits"
                     json_rating="HIGH"; json_msg="$short_keyAlgo $cert_keysize bits"
@@ -12051,7 +12068,7 @@ run_fs() {
                else
                     out_row_aligned_max_width_by_entry "$tls12_supported_sigalg_list " "                              " $TERM_WIDTH pr_sigalg_quality
                     outln
-                    if [[ "$tls12_supported_sigalg_list" =~ MD5 ]]; then
+                    if [[ "$tls12_supported_sigalg_list" =~ MD5 ]] || [[ " $tls12_supported_sigalg_list" == *" DSA+"* ]]; then
                          fileout "${jsonID}_TLS12_sig_algs" "HIGH" "$tls12_supported_sigalg_list"
                     elif [[ "$tls12_supported_sigalg_list" =~ SHA1 ]]; then
                          fileout "${jsonID}_TLS12_sig_algs" "LOW" "$tls12_supported_sigalg_list"
@@ -19642,6 +19659,11 @@ out_common_prime() {
           # really? Here we assume that 1024-bit common prime for nation states are worth and possible to precompute (TBC)
           # otherwise 1024 are just medium
           pr_svrty_high "VULNERABLE (NOT ok):"; out " common prime: "
+          fileout "$jsonID2" "HIGH" "$DH_GROUP_OFFERED" "$cve" "$cwe"
+          pr_dh "$DH_GROUP_OFFERED" $DH_GROUP_LEN_P
+     elif [[ "$DH_GROUP_OFFERED" == RFC5114/* ]]; then
+          # Too big for LOGJAM but the group is disallowed by NIST, see pr_dh()
+          pr_svrty_high "disallowed common prime: "
           fileout "$jsonID2" "HIGH" "$DH_GROUP_OFFERED" "$cve" "$cwe"
           pr_dh "$DH_GROUP_OFFERED" $DH_GROUP_LEN_P
      elif [[ $DH_GROUP_LEN_P -le 1536 ]]; then
