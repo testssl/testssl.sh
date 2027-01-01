@@ -3063,7 +3063,8 @@ run_hsts() {
                hsts_age_sec=$(printf "%s" "${hsts_age_sec%"${hsts_age_sec##*[!\"]}"}")
           fi
           debugme echo "hsts_age_sec: $hsts_age_sec"
-          if ! is_number "$hsts_age_sec"; then
+          # max-age=0 is valid and turns HSTS off (RFC 6797, 6.1.1), but is_number() only accepts numbers > 0
+          if [[ "$hsts_age_sec" != 0 ]] && ! is_number "$hsts_age_sec"; then
                pr_svrty_medium "misconfiguration: \'$hsts_age_sec\' is not a valid max-age specification"
                fileout "${jsonID}_time" "MEDIUM" "misconfiguration, specified not a number for max-age"
                set_grade_warning "HSTS max-age is misconfigured"
