@@ -12247,6 +12247,9 @@ run_alpn() {
 # arg2: success string: an egrep pattern
 # arg3: number of loops we should read from the buffer. As of 2026 we were good with max 2, see #3154
 #       To be safe we're using 4 in calling starttls_io() to look for the pattern in $2
+# return values
+#       0: pattern in arg2 was found (or JUSTSEND)
+#       1: pattern wasn't found, or the server didn't send anything within ~$STARTTLS_SLEEP seconds
 #
 starttls_io() {
      local nr_waits=$3
@@ -12267,8 +12270,9 @@ starttls_io() {
           return 0
      fi
 
-     # This seems a bit dangerous but works. No blockings yet. "if=nonblock" doesn't work on BSDs
-     buffer="$(dd bs=512 count=1 <&5 2>/dev/null)"
+     # sockread() is not blocking. A plain dd would wait forever for a server which doesn't answer, see #2151
+     sockread 512 $STARTTLS_SLEEP || return 1
+     buffer="$(<"$SOCK_REPLY_FILE")"
 
      for ((i=1; i < nr_waits; i++ )); do
           [[ "$DEBUG" -ge 2 ]] && echo -en "\nS: " && echo $buffer
@@ -12279,7 +12283,8 @@ starttls_io() {
                return 0
           else
                # no match yet, more reading from fd helps.
-               buffer+=$(dd bs=512 count=1 <&5 2>/dev/null)
+               sockread 512 $STARTTLS_SLEEP || return 1
+               buffer+="$(<"$SOCK_REPLY_FILE")"
           fi
      done
      return 1
