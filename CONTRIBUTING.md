@@ -17,8 +17,8 @@ Contributing / participating is always welcome! Please note the following.
 #### LLM section
 * Using an LLM as a helper is fine. Please tick the boxes in the PR template. 
 * Still, the person behind the account remains responsible: they must understand and verify everything the LLM produces. This applies to both documentation and code.
-* As it is a frequent issue when using an LLM: Documentation in a PR should go beyond one sentence — briefly explain why the change does is beneficial. Conversely, we don't need 10+ lines of text when one or two sentences will do.
-* Self-tests/harnesses which prove e.g. code fixes are much appreciated as it makes the review easier. However refrain from submitting those in `t/` as unit tests; they would run on every PR/commit. Attach self-tests instead in the description.
+* As it is a frequent issue when using an LLM: Documentation in a PR should go beyond one sentence — briefly explain what the change does and why it is beneficial. Conversely, we don't need 10+ lines of text when one or two sentences will do.
+* Self-tests/harnesses which prove e.g. code fixes are much appreciated as it makes the review easier. However refrain from submitting those in `t/` . This is the place for unit tests which run on every PR/commit. Attach self-tests instead in the description.
 * Also if we ask which model you used, don't add backlinks to the code. This repo should not be used as a marketing vehicle.
 
 If you're interested in contributing and wonder how you can help, you can search for different tags in the issues (somewhat increasing degree of difficulty):
