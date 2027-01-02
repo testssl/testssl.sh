@@ -2835,9 +2835,15 @@ match_httpheader_key() {
      fi
 }
 
+# arg1: file with the HSTS header value
+# arg2: max-age in seconds. If 0, HSTS is disabled for the subdomains too
 includeSubDomains() {
      if grep -aiqw includeSubDomains "$1"; then
-          pr_svrty_good ", includeSubDomains"
+          if [[ "$2" == 0 ]]; then
+               pr_svrty_low ", includeSubDomains"
+          else
+               pr_svrty_good ", includeSubDomains"
+          fi
           return 0
      else
           pr_litecyan ", just this domain"
@@ -2879,7 +2885,8 @@ run_hsts() {
                hsts_age_sec=$(printf "%s" "${hsts_age_sec%"${hsts_age_sec##*[!\"]}"}")
           fi
           debugme echo "hsts_age_sec: $hsts_age_sec"
-          if ! is_number "$hsts_age_sec"; then
+          # max-age=0 is valid and turns HSTS off (RFC 6797, 6.1.1), but is_number() only accepts numbers > 0
+          if [[ "$hsts_age_sec" != 0 ]] && ! is_number "$hsts_age_sec"; then
                pr_svrty_medium "misconfiguration: \'"$hsts_age_sec"\' is not a valid max-age specification"
                fileout "${jsonID}_time" "MEDIUM" "misconfiguration, specified not a number for max-age"
                set_grade_warning "HSTS max-age is misconfigured"
@@ -2906,8 +2913,12 @@ run_hsts() {
                     set_grade_warning "HSTS max-age is too short"
                fi
           fi
-          if includeSubDomains "$TMPFILE"; then
-               fileout "${jsonID}_subdomains" "OK" "includes subdomains"
+          if includeSubDomains "$TMPFILE" "$hsts_age_sec"; then
+               if [[ "$hsts_age_sec" == 0 ]]; then
+                    fileout "${jsonID}_subdomains" "LOW" "includes subdomains"
+               else
+                    fileout "${jsonID}_subdomains" "OK" "includes subdomains"
+               fi
           else
                fileout "${jsonID}_subdomains" "INFO" "only for this domain"
           fi
