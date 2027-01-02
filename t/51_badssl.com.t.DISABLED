@@ -3,10 +3,13 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use Data::Dumper;
 use JSON;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
+my $json_file="$report_dir/tmp.json";
 my $prg="./testssl.sh";
 my $check2run="-S -q --ip=one --fast --ssl-native --color 0";
 my $okout;
@@ -35,14 +38,14 @@ if ( $os eq "darwin" ){
 
 
 # Provide proper start conditions
-unlink 'tmp.json';
+unlink $json_file;
 
 #1+#2 OK
 $uri="badssl.com";
 pass("Running testssl.sh against $uri to create a baseline (may take 2-3 minutes)"); $tests++;
-$okout = `$prg $check2run --jsonfile tmp.json $uri`;
-$okjson = json('tmp.json');
-unlink 'tmp.json';
+$okout = `$prg $check2run --jsonfile "$json_file" $uri`;
+$okjson = json($json_file);
+unlink $json_file;
 cmp_ok(@$okjson,'>',10,"We should have more then 10 findings"); $tests++;
 
 # Try to not have the IP blocked @ expired.badssl.com
@@ -51,11 +54,11 @@ sleep 60;
 # Expiration #3 - #7
 $uri="expired.badssl.com";
 pass("Running testssl against $uri"); $tests++;
-$out = `$prg $check2run --jsonfile tmp.json $uri`;
+$out = `$prg $check2run --jsonfile "$json_file" $uri`;
 like($out, qr/Chain of trust\s+NOT ok \(expired\)/,"The chain of trust should be expired"); $tests++;
 like($out, qr/Certificate Validity \(UTC\)\s+expired/,"The certificate should be expired"); $tests++;
-$json = json('tmp.json');
-unlink 'tmp.json';
+$json = json($json_file);
+unlink $json_file;
 $found = 0;
 foreach my $f ( @$json ) {
 	if ( $f->{id} eq "cert_expirationStatus" ) {
@@ -73,10 +76,10 @@ sleep 90;
 # Self signed and not-expired: #9
 $uri="self-signed.badssl.com";
 pass("Running testssl against $uri"); $tests++;
-$out = `$prg $check2run --jsonfile tmp.json $uri`;
+$out = `$prg $check2run --jsonfile "$json_file" $uri`;
 unlike($out, qr/Certificate Validity \(UTC\)s+expired/,"The certificate should not be expired"); $tests++;
-$json = json('tmp.json');
-unlink 'tmp.json';
+$json = json($json_file);
+unlink $json_file;
 $found = 0;
 foreach my $f ( @$json ) {
 	if ( $f->{id} eq "cert_expirationStatus" ) {
@@ -116,10 +119,10 @@ is($found,1,"We should have a finding for this in the JSON output"); $tests++;
 # Wrong host
 #$uri="wrong.host.badssl.com";
 #pass("Running testssl against $uri"); $tests++;
-#$out = ``$prg $check2run --jsonfile tmp.json $uri`;
+#$out = ``$prg $check2run --jsonfile "$json_file" $uri`;
 #unlike($out, qr/Certificate Expiration\s+expired\!/,"The certificate should not be expired"); $tests++;
-#$json = json('tmp.json');
-#unlink 'tmp.json';
+#$json = json($json_file);
+#unlink $json_file;
 #$found = 0;
 #foreach my $f ( @$json ) {
 #	if ( $f->{id} eq "expiration" ) {
@@ -138,10 +141,10 @@ sleep 90;
 # Incomplete chain #22,#23
 $uri='incomplete-chain.badssl.com';
 pass("Running testssl against $uri"); $tests++;
-$out = `$prg $check2run --jsonfile tmp.json $uri`;
+$out = `$prg $check2run --jsonfile "$json_file" $uri`;
 like($out, qr/Chain of trust.*?NOT ok\s+\(chain incomplete\)/,"Chain of trust should fail because of incomplete"); $tests++;
-$json = json('tmp.json');
-unlink 'tmp.json';
+$json = json($json_file);
+unlink $json_file;
 $found = 0;
 foreach my $f ( @$json ) {
 	if ( $f->{id} eq "cert_chain_of_trust" ) {
@@ -161,10 +164,10 @@ sleep 90;
 
 #$uri='cbc.badssl.com';
 #pass("Running testssl against $uri"); $tests++;
-#$out = `$prg $check2run --jsonfile tmp.json $uri`;
+#$out = `$prg $check2run --jsonfile "$json_file" $uri`;
 #like($out, qr/Chain of trust.*?NOT ok\s+\(chain incomplete\)/,"Chain of trust should fail because of incomplete"); $tests++;
-#$json = json('tmp.json');
-#unlink 'tmp.json';
+#$json = json($json_file);
+#unlink $json_file;
 #$found = 0;
 #foreach my $f ( @$json ) {
 #	if ( $f->{id} eq "cert_chain_of_trust" ) {
@@ -180,10 +183,12 @@ sleep 90;
 done_testing($tests);
 
 sub json {
-	my $file = shift;
-	$file = `cat $file`;
-	unlink $file;
-	return from_json($file);
+    my $file = shift;
+    open my $fh, "<", $file or die "Unable to open $file: $!";
+    local $/;
+    my $content = <$fh>;
+    close $fh;
+    return from_json($content);
 }
 
 

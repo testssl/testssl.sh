@@ -6,9 +6,11 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use JSON;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 my $prg="./testssl.sh";
 my $json="";
 my $json_file="";
@@ -28,7 +30,7 @@ STDOUT->autoflush(1);
 die "Unable to open $prg" unless -f $prg;
 
 # Provide proper start conditions
-$json_file="tmp.json";
+$json_file="$report_dir/tmp.json";
 unlink $json_file;
 
 # Title
@@ -36,7 +38,7 @@ printf "\n%s\n", "Unit testing JSON output ...";
 
 #1
 printf "%s\n", ".. plain JSON --> $uri ";
-$out = `$prg $check2run --jsonfile $json_file $uri`;
+$out = `$prg $check2run --jsonfile "$json_file" $uri`;
 $json = json($json_file);
 unlink $json_file;
 my @errors=eval { decode_json($json) };
@@ -45,7 +47,7 @@ $tests++;
 
 #2
 printf "%s\n", ".. pretty JSON --> $uri ";
-$out = `$prg $check2run --jsonfile-pretty $json_file $uri`;
+$out = `$prg $check2run --jsonfile-pretty "$json_file" $uri`;
 $json = json($json_file);
 unlink $json_file;
 @errors=eval { decode_json($json) };
@@ -56,7 +58,7 @@ $tests++;
 #3
 $uri = "smtp-relay.gmail.com:587";
 printf "%s\n", " .. plain JSON and STARTTLS --> $uri ...";
-$out = `$prg --jsonfile $json_file $check2run -t smtp $uri`;
+$out = `$prg --jsonfile "$json_file" $check2run -t smtp $uri`;
 $json = json($json_file);
 unlink $json_file;
 @errors=eval { decode_json($json) };
@@ -71,7 +73,7 @@ if ( $os eq "linux" ){
      # This testssl.sh run deliberately does NOT work as github actions block port 25 egress.
      # but the output should be fine. The idea is to have a unit test for a failed connection.
      printf "%s\n", ".. plain JSON for a failed run: '--mx $uri' ...";
-     $out = `$prg --ssl-native --openssl-timeout=10 $check2run --jsonfile $json_file --mx $uri`;
+     $out = `$prg --ssl-native --openssl-timeout=10 $check2run --jsonfile "$json_file" --mx $uri`;
      $json = json($json_file);
      unlink $json_file;
      @errors=eval { decode_json($json) };
@@ -81,7 +83,7 @@ if ( $os eq "linux" ){
      #5
      # Same as above but with pretty JSON
      printf "%s\n", ".. pretty JSON for a failed run '--mx $uri' ...";
-     $out = `$prg --ssl-native --openssl-timeout=10 $check2run --jsonfile-pretty $json_file --mx $uri`;
+     $out = `$prg --ssl-native --openssl-timeout=10 $check2run --jsonfile-pretty "$json_file" --mx $uri`;
      $json = json($json_file);
      unlink $json_file;
      @errors=eval { decode_json($json) };
@@ -97,9 +99,11 @@ printf "\n\n";
 
 sub json {
     my $file = shift;
-    $file = `cat $file`;
-    unlink $file;
-    return from_json($file);
+    open my $fh, "<", $file or die "Unable to open $file: $!";
+    local $/;
+    my $content = <$fh>;
+    close $fh;
+    return from_json($content);
 }
 
 

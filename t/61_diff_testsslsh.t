@@ -11,14 +11,17 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 use Data::Dumper;
 use Text::Diff;
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 my $prg="./testssl.sh";
 my $baseline_csv="./t/baseline_data/default_testssl.csvfile";
-my $cat_csv="tmp.csv";
-my $check2run="-p -s -P --fs -h -U -c -q --ip=one --color 0 --csvfile $cat_csv";
+my $csv_file="$report_dir/tmp.csv";
+my $cat_csv="";
+my $check2run="-p -s -P --fs -h -U -c -q --ip=one --color 0 --csvfile \"$csv_file\"";
 my $uri="testssl.sh";
 my $diff="";
 my @args="";
@@ -27,7 +30,7 @@ die "Unable to open $prg" unless -f $prg;
 die "Unable to open $baseline_csv" unless -f $baseline_csv;
 
 # Provide proper start conditions
-unlink $cat_csv;
+unlink $csv_file;
 
 
 #1 run
@@ -36,7 +39,7 @@ printf "\n%s\n", "Diff unit test (IPv4) against \"$uri\"";
 system("@args") == 0
      or die ("FAILED: \"@args\" ");
 
-$cat_csv=`cat $cat_csv`;
+$cat_csv=`cat "$csv_file"`;
 $baseline_csv=`cat $baseline_csv`;
 
 # Filter for changes that are allowed to occur
@@ -86,7 +89,7 @@ $diff = diff \$cat_csv, \$baseline_csv;
 ok($cat_csv eq $baseline_csv, "Check whether CSV output matches baseline file from $uri") or
      diag ("\n%s\n", "$diff");
 
-unlink "tmp.csv";
+unlink $csv_file;
 
 $tests++;
 done_testing($tests);

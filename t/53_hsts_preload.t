@@ -8,12 +8,14 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Temp qw(tempdir);
 
 my $tests = 0;
+my $report_dir = tempdir("testssl-reports.XXXXXX", TMPDIR => 1, CLEANUP => 1);
 my $prg="./testssl.sh";
-my $csv="tmp.csv";
+my $csv="$report_dir/tmp.csv";
 my $cat_csv="";
-my $check2run="-q --color 0 --phone-out --ip=one --headers --csvfile $csv";
+my $check2run="-q --color 0 --phone-out --ip=one --headers --csvfile \"$csv\"";
 my $uri="github.com";
 my @args="";
 
@@ -27,7 +29,7 @@ printf "\n%s\n", "Unit test for HSTS preload list status against \"$uri\"";
 @args="$prg $check2run $uri >/dev/null";
 system("@args") == 0
      or die ("FAILED: \"@args\" ");
-$cat_csv=`cat $csv`;
+$cat_csv=`cat "$csv"`;
 
 # github.com is on the preload list
 like($cat_csv, qr/"HSTS_preloadAPI".*"preloaded"/,"\"$uri\" should be on the HSTS preload list");
@@ -39,7 +41,7 @@ $uri="example.com";
 @args="$prg $check2run $uri >/dev/null";
 system("@args") == 0
      or die ("FAILED: \"@args\" ");
-$cat_csv=`cat $csv`;
+$cat_csv=`cat "$csv"`;
 
 # example.com is not on the preload list
 like($cat_csv, qr/"HSTS_preloadAPI".*"no entry"/,"\"$uri\" should not be on the HSTS preload list");
