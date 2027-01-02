@@ -2,9 +2,7 @@
 Full contribution, see git log.
 
 * Dirk Wetter (creator, maintainer and main contributor)
-  - Everything what's not mentioned below and is included in testssl.sh's git log
-    minus what I probably forgot to mention
-  (too much other things to do at the moment and to list it would be too time consuming)
+  - Everything what's not mentioned below and is included in testssl.sh's git log minus what I probably forgot to mention
 
 * David Cooper (main contributor)
   - Major extensions to socket support for all protocols
@@ -34,13 +32,15 @@ Full contribution, see git log.
   - RFC 8879, certificate compression
   - 128 cipher limit, padding
   - compatibility for LibreSSL and different OpenSSL versions
-  - PQC support: ML_KEMs, ML-DSA, curveSM2MLKEM768
+  - PQC support:  ML-KEMS like X25519MLKEM768, SecP256r1MLKEM512, SecP384r1MLKEM1024, curveSM2MLKEM768, MLKEM1024X448
+  - PQC support: ML-DSA
   - Check for ffdhe and ML-KEM groups
   - TLS 1.2 and TLS 1.3 sig algs added
+  - Downgrade non-PQ signatures and key exchange
   - Show server supported signature algorithms
   - Show supported certification authorities sent by the server when client auth is requested and whether certificate-based client authentication is not requested, optional, or required.
   - Provide a better verdict wrt to server order: Now per protocol and ciphers are weighted for each protocol
- -  Provide compatibility to every LibreSSL/OpenSSL versions, including OpenSSL 4.0
+  -  Provide compatibility to every LibreSSL/OpenSSL versions, including OpenSSL 4.0
   - Lots of fixes and improvements
 
 ##### Further credits (in alphabetical order)
