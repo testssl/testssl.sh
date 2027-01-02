@@ -2825,7 +2825,8 @@ match_httpheader_key() {
           pr_svrty_medium " ${nr}x"
           outln " -- checking first one only"
           out "$spaces"
-          HEADERVALUE="$(grep -Fai "$key:" $HEADERFILE | head -1)"
+          # same pattern as above, otherwise e.g. X-Content-Security-Policy matches Content-Security-Policy
+          HEADERVALUE="$(grep -Eai "^ *$key:" $HEADERFILE | head -1)"
           HEADERVALUE="${HEADERVALUE#*:}"
           HEADERVALUE="$(strip_lf "$HEADERVALUE")"
           HEADERVALUE="$(strip_leading_space "$HEADERVALUE")"
