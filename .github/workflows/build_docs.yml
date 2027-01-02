@@ -4,18 +4,29 @@ on:
   pull_request:
     paths:
       - "doc/testssl.1.md"
+  # A fork PR can't get the generated files pushed to it, so they are built again
+  # once the change is merged.
+  push:
+    branches:
+      - 3.3dev
+    paths:
+      - "doc/testssl.1.md"
 
 jobs:
   build-docs:
     runs-on: ubuntu-26.04
-    # Skip fork PRs: GITHUB_TOKEN can't push to a fork's branch
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+    env:
+      # GITHUB_TOKEN can't push to a fork's branch. A fork PR only checks that the docs build.
+      CAN_PUSH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.head_ref }}
+          # empty: the default ref, i.e. the pushed branch or the fork PR's merge commit
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
           fetch-depth: 0
 
       - name: Install dependencies
@@ -30,6 +41,7 @@ jobs:
         # it probably might have a time stamp which indicates nothing has changed
 
       - name: Commit and push generated doc files
+        if: env.CAN_PUSH == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -38,6 +50,14 @@ jobs:
             echo "No generated changes to commit"
           else
             git commit -m "Auto-generate docs from testssl.1.md [skip ci]"
-            git push
+            # The branch may have moved since checkout. If testssl.1.md changed meanwhile,
+            # these docs are stale: leave it to the run for that change.
+            git fetch
+            if git diff --quiet HEAD~1 "@{u}" -- doc/testssl.1.md; then
+              git pull --rebase
+              git push
+            else
+              echo "doc/testssl.1.md changed meanwhile, not pushing"
+            fi
           fi
 
