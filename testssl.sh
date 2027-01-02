@@ -22809,10 +22809,15 @@ parse_hn_port() {
 
      debugme echo $NODE:$PORT
 
-     URL_PATH=$(sed 's/https:\/\///' <<< "$1" | sed 's/'"${NODE}"'//' | sed 's/.*'"${PORT}"'//')      # remove protocol and node part and port
+     # URL_PATH is everything from the first slash after the host. Don't look for $NODE or $PORT here: $NODE
+     # was modified above (e.g. lowercase, IPv6 brackets) and $PORT could also be a part of the path.
+     URL_PATH="${1#[Hh][Tt][Tt][Pp][Ss]://}"                # remove protocol
+     if [[ "$URL_PATH" == */* ]]; then
+          URL_PATH="/${URL_PATH#*/}"                        # remove node and port
+     else
+          URL_PATH="/"
+     fi
      URL_PATH=$(sed 's/\/\//\//g' <<< "$URL_PATH")          # we rather want // -> /
-     URL_PATH=${URL_PATH%%.}                                # strip trailing "." so that it is not interpreted as URL
-     [[ -z "$URL_PATH" ]] && URL_PATH="/"
      debugme echo "URL_PATH: $URL_PATH"
      return 0                                               # NODE, URL_PATH, PORT is set now
 }
