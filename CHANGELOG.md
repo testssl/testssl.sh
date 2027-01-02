@@ -25,6 +25,7 @@
 * Check for SLH-DSA signatures (draft-reddy-tls-slhdsa)
 * Check for two KEMs in draft-rosomakho-tls-ecdhe-mlkem512 (SecP256r1MLKEM512, MLKEM512X25519)
 * Check for MLKEM1024X448 (draft-preussmattsson-tls-mlkem1024-x448)
+* Downgrade use of non-PQ signatures, kx, TLS 1.2 and and all non-TLS 1.3 cipher suites to neutral (INFO), downgrade use of ECC =< 384 bits to LOW. 
 
 
 ### Features implemented / improvements in 3.2
