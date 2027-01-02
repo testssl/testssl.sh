@@ -248,9 +248,9 @@ SYSTEM2=""                              # currently only being used for WSL = ba
 PRINTF=""                               # which external printf to use. Empty presets the internal one, see #1130
 CIPHERS_BY_STRENGTH_FILE=""
 TLS_DATA_FILE=""                        # mandatory file for socket-based handshakes
-OPENSSL=${OPENSSL:""}                   # ~/bin/openssl.$(uname).$(uname -m) if you run this from GitHub. Linux otherwise probably /usr/bin/openssl
+OPENSSL=${OPENSSL:-""}                  # ~/bin/openssl.$(uname).$(uname -m) if you run this from GitHub. Linux otherwise probably /usr/bin/openssl
 OPENSSL2=${OPENSSL2:-/usr/bin/openssl}  # This will be openssl version >=1.1.1 (auto determined) as opposed to openssl-bad (OPENSSL)
-DELV=""                                 # for MacOS users, so that they can use a different binary than the brain dead one from  MacOS
+DELV=${DELV:-""}                        # for MacOS users, so that they can use a different binary than the brain dead one from  MacOS
 HAS2_TLS13=false                        # If we run with supplied binary AND $OPENSSL2 supports TLS 1.3 this will be set to true
 HAS2_CHACHA20=false
 HAS2_AES128_GCM=false
@@ -22858,10 +22858,10 @@ check_resolver_bins() {
 
      # Pre-checking the following for HTTPS RR, see get_https_rrecord()
      if "$HAS_DIG"; then
-          str=$(dig "$DIG_R" +short $testhost HTTPS)
+          str=$(dig $DIG_R +short $testhost HTTPS)
           if [[ -z "$str" ]] && [[ ! "$str" =~ 127.0.0.1 ]] && \
                # MacOS runners are problematic otherwise:
-               dig "$DIG_R" +nocomments $testhost HTTPS | grep -q 'IN.*HTTPS'; then
+               dig $DIG_R +nocomments $testhost HTTPS | grep -q 'IN.*HTTPS'; then
                HAS_DIG_HTTPS=true
           fi
      elif "$HAS_DRILL"; then
