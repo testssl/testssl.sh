@@ -2855,7 +2855,7 @@ run_http_header() {
                fileout "$jsonID" "INFO" "$HTTP_STATUS_CODE$msg_thereafter (\"$URL_PATH\") -- better try another URL"
                ;;
           401)
-               grep -aiq "^WWW-Authenticate" $HEADERFILE && out "  "; out "$(strip_lf "$(grep -ai "^WWW-Authenticate" $HEADERFILE)")"
+               grep -aiq "^WWW-Authenticate" $HEADERFILE && out "  "; out "$(strip_lf "$(newline_to_spaces "$(grep -ai "^WWW-Authenticate" $HEADERFILE)")")"
                fileout "$jsonID" "INFO" "$HTTP_STATUS_CODE$msg_thereafter (\"$URL_PATH\") -- $(grep -ai "^WWW-Authenticate" $HEADERFILE)"
                ;;
           404)
